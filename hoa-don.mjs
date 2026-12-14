@@ -10,3 +10,6 @@ export const hoaDon = {
   loiCamOn: "Xin cám ơn, hẹn gặp lại quý khách!",
   dongThem: "",
 };
+
+// Chỉ điền giờ mở cửa thực tế. Để trống để ẩn trên trang khách.
+export const gioMoCua = "";

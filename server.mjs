@@ -1,11 +1,13 @@
-import { soBan, hoaDon } from "./hoa-don.mjs";
+import * as config from "./hoa-don.mjs";
+const { soBan, hoaDon, gioMoCua = "" } = config;
+import { isIPv4 } from "node:net";
 if (!Number.isInteger(soBan) || soBan < 1 || soBan > 999)
   throw Error("Số bàn phải từ 1 đến 999");
 import { createServer as httpServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { menuSeed } from "./menu-seed.mjs";
@@ -76,7 +78,7 @@ function gmail(value) {
 }
 const lan = false;
 const port = Number(process.env.LUMI_PORT || (lan ? 8443 : 3400));
-if (!Number.isInteger(port) || port < 1 || port > 65535)
+if (!Number.isInteger(port) || port < 1 || port > 65533)
   throw new Error("LUMI_PORT invalid");
 const localOrigins = new Set([
   "http://localhost:" + port,
@@ -502,25 +504,64 @@ async function api(req, res, path) {
   }
   fail(404, "Không tìm thấy");
 }
-function listen(guest) {
-  const n = port + Number(guest);
-  httpServer(async (req, res) => {
+const siteIP = process.env.LUMI_SITE_IP || "127.0.0.1";
+function listen(mode, host = "127.0.0.1") {
+  const guest = mode === "guest",
+    site = mode === "site";
+  const n = port + (site ? 2 : guest ? 1 : 0);
+  const allowedHosts = (
+    host === "127.0.0.1" ? [host, "localhost"] : [host]
+  ).map((h) => h + ":" + n);
+
+  const server = httpServer(async (req, res) => {
     try {
       res.setHeader(
         "Content-Security-Policy",
         "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
       );
       res.setHeader("Cache-Control", "no-store");
-      check(["127.0.0.1:" + n, "localhost:" + n].includes(req.headers.host));
-      const path = req.url.slice(1);
+      check(allowedHosts.includes(req.headers.host));
+      const path = req.url.split("?")[0].slice(1);
+      if (site && req.method !== "GET") fail(405, "Chỉ hỗ trợ xem menu");
+      if (site && path === "catalog") {
+        const { tenQuan, diaChi, dienThoai } = hoaDon;
+        return send(res, 200, {
+          shop: { tenQuan, diaChi, dienThoai, gioMoCua },
+          menu: menu()
+            .filter((p) => p.active)
+            .map(({ id, name, price, group, options, photo, hit }) => ({
+              id,
+              name,
+              price,
+              group,
+              options,
+              photo,
+              hit,
+            })),
+        });
+      }
+      if (
+        site &&
+        /^fonts\/(playfair-display|be-vietnam-pro)-(latin|vietnamese)-(400|600|wght)-(normal|italic)\.woff2$/.test(
+          path,
+        )
+      ) {
+        if (!existsSync(resolve(root, "public", path)))
+          fail(404, "Không tìm thấy");
+        res.setHeader("Content-Type", "font/woff2");
+        res.setHeader("Cache-Control", "public, max-age=604800");
+        return res.end(readFileSync(resolve(root, "public", path)));
+      }
       if (guest && path === "display")
         return send(res, 200, {
           menu: menu().filter((p) => p.active),
           order: display?.until > Date.now() ? display : null,
         });
-      if (!guest && path.startsWith("api/"))
+      if (mode === "pos" && path.startsWith("api/"))
         return send(res, 200, await api(req, res, path.slice(4)));
       if (/^assets\/[a-f0-9]{64}$/.test(path)) {
+        if (site && !menu().some((p) => p.active && p.photo === path.slice(7)))
+          fail(404, "Không tìm thấy");
         const r = db
           .prepare("SELECT * FROM photos WHERE id=?")
           .get(path.slice(7));
@@ -546,18 +587,28 @@ function listen(guest) {
         mime ? mime + "; charset=utf-8" : "image/webp",
       );
       const file = readFileSync(resolve(root, "public", path || "index.html"));
-      res.end(
-        path ? file : file.toString().replace("MODE", guest ? "guest" : "pos"),
-      );
+      res.end(path ? file : file.toString().replace("MODE", mode));
     } catch (e) {
       if (!e.status) console.error(e);
       send(res, e.status || 500, {
         error: e.status ? e.message : "Lỗi máy chủ",
       });
     }
-  }).listen(n, "127.0.0.1", () =>
-    console.log(guest ? "Menu" : "Lumi", "http://127.0.0.1:" + n),
+  });
+  if (site)
+    server.on("error", (err) =>
+      console.error("Không mở được trang khách", host, n, err.message),
+    );
+  server.listen(n, host, () =>
+    console.log(
+      site ? "Trang chủ" : guest ? "Màn hình khách" : "Thu ngân",
+      "http://" + host + ":" + n,
+    ),
   );
 }
-listen(false);
-listen(true);
+listen("pos");
+listen("guest");
+listen("site");
+if (!isIPv4(siteIP) || siteIP === "0.0.0.0")
+  console.error("LUMI_SITE_IP cần là địa chỉ IPv4 cụ thể của máy");
+else if (siteIP !== "127.0.0.1") listen("site", siteIP);

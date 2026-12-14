@@ -795,7 +795,8 @@ async function display() {
 if (document.body.className === "guest") {
   document.title = "Lumi • Menu";
   display();
-} else start();
+} else if (document.body.classList.contains("site")) openCafe();
+else start();
 
 async function orders(filter = -1, search = "") {
   const all = await api("history");
@@ -932,4 +933,227 @@ async function orders(filter = -1, search = "") {
     }
   };
   paint();
+}
+
+// Trang khách đọc cùng danh sách món với quầy. Chỉ lưu mã món yêu thích trên thiết bị.
+async function openCafe() {
+  document.title = "Lumi Coffee · Thực đơn";
+  main.innerHTML = '<p role="status">Đang tải thực đơn…</p>';
+  let catalog;
+  try {
+    const response = await fetch("/catalog");
+    if (!response.ok) throw Error();
+    catalog = await response.json();
+  } catch {
+    main.innerHTML =
+      '<p role="alert">Chưa tải được thực đơn.</p><button type="button">Thử lại</button>';
+    main.querySelector("button").onclick = openCafe;
+    return;
+  }
+  const { menu: items, shop } = catalog;
+  const title = shop.tenQuan || "Lumi Coffee";
+  const paths = {
+    heart:
+      "M20.8 4.8a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z",
+    search: "M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2 6 6 6",
+    down: "M12 3v17m-7-7 7 7 7-7",
+    up: "M12 21V4m-7 7 7-7 7 7",
+    left: "M20 12H4m7-7-7 7 7 7",
+    right: "M4 12h16m-7-7 7 7-7 7",
+    close: "M5 5l14 14M5 19 19 5",
+    pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  };
+  const icon = (k) =>
+    `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${paths[k]}"/></svg>`;
+  const key = "lumi.favourites";
+  let liked = new Set();
+  try {
+    const ids = JSON.parse(localStorage.getItem(key) || "[]");
+    liked = new Set(items.filter((p) => ids.includes(p.id)).map((p) => p.id));
+  } catch {}
+  let groupId = -1,
+    onlySaved = false,
+    index = 0;
+  const featured = [
+    ...items.filter((p) => p.hit),
+    ...items.filter((p) => !p.hit && p.group < 4),
+  ].slice(0, 5);
+  const photo = (p) =>
+    "/assets/" + (typeof p.photo === "number" ? p.photo + ".webp" : p.photo);
+  const address = shop.diaChi?.trim(),
+    hours = shop.gioMoCua?.trim(),
+    phone = shop.dienThoai?.trim();
+  const directions = address
+    ? "https://www.google.com/maps/search/?api=1&query=" +
+      encodeURIComponent(address)
+    : "";
+  const mark =
+    '<img width="100" height="51" src="/assets/lumi.png" alt="Lumi Coffee">';
+  head.innerHTML = `<a class="skip" href="#menu">Đến thực đơn</a><div class="wrap bar">
+  <a href="#home" aria-label="Lumi Coffee, trang chủ">${mark}</a>
+  <nav aria-label="Điều hướng chính"><a href="#home">Trang chủ</a><a href="#menu">Menu</a><a href="#visit">Ghé Lumi</a></nav>
+  <button id="saved" aria-pressed="false">${icon("heart")}<span>Đã lưu</span><b></b></button></div>`;
+  main.innerHTML = `
+ <section id="home" tabindex="-1" class="welcome"><div class="wrap intro">
+  <div class="pitch"><p class="overline">Cà phê &nbsp; / &nbsp; Trà &nbsp; / &nbsp; Bánh</p>
+   <h1>${title === "Lumi Coffee" ? "Lumi <em>Coffee</em>" : esc(title)}</h1>
+   <p>Một góc yên tĩnh để tập trung, một bàn dài để bạn bè gặp nhau. Hôm nay bạn uống gì?</p>
+   <a class="cta" href="#menu">Xem menu ${icon("down")}</a>
+  </div>
+  <div class="spot" role="group" aria-label="Món gợi ý">
+   <div class="arch"><img id="heroPhoto" fetchpriority="high" width="448" height="380" alt=""></div>
+   <div class="spotControls">${featured.length > 1 ? '<button id="prev" aria-label="Món trước">' + icon("left") + "</button>" : ""}
+   <div id="feature" aria-live="polite"></div>
+   ${featured.length > 1 ? '<button id="next" aria-label="Món tiếp theo">' + icon("right") + "</button>" : ""}</div>
+  </div>
+ </div></section>
+ <section class="wrap listing" id="menu" tabindex="-1">
+   <div class="menuHead"><h2>Thực đơn</h2><label class="find">${icon("search")}<input type="search" id="query" aria-label="Tìm món" placeholder="Tìm món bạn thích…" maxlength="80"></label></div>
+   <div class="categories" role="group" aria-label="Nhóm món">${["Tất cả", ...groups].map((g, i) => `<button data-group="${i - 1}" aria-pressed="${!i}">${g}</button>`).join("")}</div>
+   <div id="match" role="status"></div><div class="products"></div>
+ </section>
+ <section id="visit" tabindex="-1"><div class="wrap visitInner">
+  <div><h2>Ghé Lumi</h2><p>Chọn món và thanh toán tại quầy. Bạn có thể ngồi lại hoặc mang đi.</p></div>
+  <div class="contacts">
+   ${address ? `<div>${esc(address)}</div>` : ""}
+   ${hours ? `<div>Giờ mở cửa · ${esc(hours)}</div>` : ""}
+   ${phone ? `<a href="tel:${phone.replace(/[^0-9+]/g, "")}">${esc(phone)}</a>` : ""}
+   ${address ? `<a class="cta" href="${directions}" target="_blank" rel="noopener noreferrer">${icon("pin")} Chỉ đường</a>` : ""}
+  </div>
+  <a href="#home" class="toTop" aria-label="Về đầu trang">${icon("up")}</a>
+ </div></section>`;
+  const saved = $("#saved"),
+    query = $("#query"),
+    grid = $(".products"),
+    match = $("#match");
+  function feature(step) {
+    if (!featured.length) {
+      $("#heroPhoto").src = "/assets/34.webp";
+      $(".spotControls").hidden = true;
+      return;
+    }
+    index = (index + step + featured.length) % featured.length;
+    const p = featured[index];
+    $("#heroPhoto").src = photo(p);
+    $("#heroPhoto").alt = p.name;
+    $("#feature").textContent = p.name + " · " + money(p.price);
+  }
+  feature(0);
+  if ($("#next")) {
+    $("#prev").onclick = () => feature(-1);
+    $("#next").onclick = () => feature(1);
+  }
+  function stats() {
+    saved.querySelector("b").textContent = liked.size;
+    saved.setAttribute(
+      "aria-label",
+      (onlySaved ? "Hiện tất cả món" : "Xem món đã lưu") +
+        ", " +
+        liked.size +
+        " món",
+    );
+    saved.setAttribute("aria-pressed", onlySaved);
+  }
+  function toggleLike(p) {
+    if (liked.has(p.id)) liked.delete(p.id);
+    else liked.add(p.id);
+    try {
+      localStorage.setItem(key, JSON.stringify([...liked]));
+    } catch {}
+    stats();
+  }
+  function drawList() {
+    stats();
+    const term = norm(query.value.trim());
+    const visible = items.filter(
+      (p) =>
+        (!onlySaved || liked.has(p.id)) &&
+        (groupId === -1 || p.group === groupId) &&
+        norm(p.name + " " + p.options).includes(term),
+    );
+    const filtered = onlySaved || term || groupId !== -1;
+    match.textContent = onlySaved
+      ? "Đã lưu · " + visible.length + " món"
+      : filtered
+        ? visible.length + " món"
+        : "";
+    grid.innerHTML =
+      visible
+        .map(
+          (p) => `<article class="product">
+    <button class="details" data-item="${p.id}" aria-label="Xem ${esc(p.name)}, ${money(p.price)}">
+      <img src="${photo(p)}" loading="lazy" alt="" width="448" height="380">
+      ${p.hit ? '<span class="best">Bán chạy</span>' : ""}
+      <span class="productName">${esc(p.name)}</span><b>${money(p.price)}</b>
+    </button>
+    <button class="like" data-like="${p.id}" aria-label="Lưu ${esc(p.name)}" aria-pressed="${liked.has(p.id)}">${icon("heart")}</button></article>`,
+        )
+        .join("") ||
+      `<div class="empty"><p>${!items.length ? "Quán đang cập nhật thực đơn." : onlySaved && !liked.size ? "Bạn chưa lưu món nào. Nhấn hình trái tim trên món bạn thích." : "Không tìm thấy món phù hợp."}</p>${filtered ? '<button class="cta">Xem tất cả món</button>' : ""}</div>`;
+    if ($(".empty button"))
+      $(".empty button").onclick = () => {
+        reset();
+        query.focus();
+      };
+  }
+  function select(id) {
+    groupId = id;
+    for (const el of document.querySelectorAll("[data-group]"))
+      el.setAttribute("aria-pressed", Number(el.dataset.group) === id);
+    drawList();
+  }
+  function reset(savedOnly = false) {
+    onlySaved = savedOnly;
+    query.value = "";
+    select(-1);
+  }
+  function goMenu() {
+    location.hash = "menu";
+    $("#menu").focus();
+    $("#menu").scrollIntoView();
+  }
+  saved.onclick = () => {
+    reset(!onlySaved);
+    goMenu();
+  };
+  $(".categories").onclick = (e) => {
+    if (e.target.dataset.group) select(+e.target.dataset.group);
+  };
+  query.oninput = drawList;
+  for (const a of document.querySelectorAll('a[href="#menu"]'))
+    a.onclick = () => reset();
+  grid.onclick = (e) => {
+    const el = e.target.closest("button");
+    if (!el) return;
+    const p = items.find((v) => v.id === (el.dataset.like || el.dataset.item));
+    if (!p) return;
+    if (el.dataset.like) {
+      toggleLike(p);
+      if (onlySaved) {
+        drawList();
+        (grid.querySelector("button") || query).focus();
+      } else el.setAttribute("aria-pressed", liked.has(p.id));
+      return;
+    }
+    const variants = p.options
+      ? p.options
+          .split(",")
+          .map((v) => {
+            const extra = v.match(/\+(\d+)$/);
+            return `<li>${esc(v.replace(/\s*\+\d+$/, ""))}<b>${money(p.price + Number(extra?.[1] || 0))}</b></li>`;
+          })
+          .join("")
+      : "";
+    dlg.setAttribute("aria-labelledby", "dishTitle");
+    dlg.innerHTML = `<button id="dismiss" aria-label="Đóng chi tiết">${icon("close")}</button>
+    <img src="${photo(p)}" alt=""><div class="dishBody"><p>${groups[p.group]}</p>
+    <h2 id="dishTitle">${esc(p.name)}</h2><strong>${money(p.price)}</strong>
+    ${variants ? "<ul>" + variants + "</ul>" : ""}
+    <p>Gọi món tại quầy Lumi Coffee.</p></div>`;
+    $("#dismiss").onclick = () => dlg.close();
+    dlg.showModal();
+  };
+  drawList();
+  if (["#visit", "#home", "#menu"].includes(location.hash))
+    $(location.hash).scrollIntoView();
 }

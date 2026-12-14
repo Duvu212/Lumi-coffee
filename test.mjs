@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
-test("Quầy, màn khách và doanh thu", async () => {
+test("Quầy, màn khách, doanh thu và menu công khai", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lumi-test-"));
   const proc = spawn(process.execPath, ["server.mjs"], {
     env: { ...process.env, LUMI_PORT: "37241", LUMI_DATA_DIR: dir },
@@ -14,6 +14,28 @@ test("Quầy, màn khách và doanh thu", async () => {
     await once(proc.stdout, "data");
     const origin = "http://127.0.0.1:37241";
     const guest = "http://127.0.0.1:37242/";
+    const site = "http://127.0.0.1:37243/";
+    const home = await fetch(site);
+    assert.match(await home.text(), /body class="site"/);
+    assert.equal(
+      home.headers.get("content-security-policy"),
+      "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+    );
+    for (const path of ["api/state", "api/history", "display"])
+      assert.equal((await fetch(site + path)).status, 404);
+    assert.equal(
+      (await fetch(site + "catalog", { method: "POST" })).status,
+      405,
+    );
+    const readCatalog = async () => (await fetch(site + "catalog")).json();
+    const catalog = await readCatalog();
+    assert.deepEqual(Object.keys(catalog.shop).sort(), [
+      "diaChi",
+      "dienThoai",
+      "gioMoCua",
+      "tenQuan",
+    ]);
+    assert.equal(catalog.menu.length, 33);
     let cookie = "";
     const call = (path, b) =>
       fetch(origin + "/api/" + path, {
@@ -52,6 +74,7 @@ test("Quầy, màn khách và doanh thu", async () => {
     const display = async () =>
       (await (await fetch(guest + "display")).json()).order;
     assert.equal((await display()).total, 76000);
+    assert.deepEqual(await readCatalog(), catalog);
     assert.equal((await call("pay", order)).status, 200);
     assert.equal(await display(), null);
     assert.equal(
@@ -86,6 +109,9 @@ test("Quầy, màn khách và doanh thu", async () => {
       (await call("show", { ...order, ref: "LUMI123456789ABA" })).status,
       200,
     );
+    const first = catalog.menu[0];
+    assert.equal((await call("edit", { ...first, active: false })).status, 200);
+    assert.ok(!(await readCatalog()).menu.some((p) => p.id === first.id));
     await call("logout", {});
     assert.equal((await call("history")).status, 401);
   } finally {

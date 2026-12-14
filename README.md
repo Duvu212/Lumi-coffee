@@ -12,9 +12,32 @@
 8. Chỉ xác nhận sau khi đã thu tiền hoặc kiểm tra báo có. Không tự đồng bộ ngân hàng. Nút xác nhận ghi doanh thu ngay. Có thể hủy đơn trong Đơn hàng, cần tự hoàn tiền nếu đã thu. Vào Doanh thu → chọn ngày → chọn đơn để in lại. Máy in nhiệt chọn khổ 80 mm, tắt đầu và chân trang trình duyệt, thử tỷ lệ 100%. Phiếu bán hàng nội bộ, chưa tích hợp hóa đơn điện tử.
 9. Đăng xuất cuối ca. Dừng máy chủ trước khi sao lưu cả thư mục data sang vị trí riêng tư. Dữ liệu SQLite lưu tại máy, không mã hóa riêng. Giới hạn quyền truy cập Windows và không gửi thư mục data cho người khác.
 
+## Trang khách và thực đơn
+
+Chạy `npm start` rồi mở [trang chủ](http://127.0.0.1:3402/) hoặc [thực đơn](http://127.0.0.1:3402/#menu). Các cổng mặc định là 3400 cho thu ngân, 3401 cho màn hình thanh toán và 3402 cho trang khách. Khi đổi LUMI_PORT, hai cổng tiếp theo tăng tương ứng.
+
+Trang khách chỉ hiển thị món đang bán. Sau khi sửa món tại quầy, tải lại trang khách để xem giá mới. Nhấn trái tim để lưu món trong trình duyệt trên thiết bị đang dùng. Chọn thẻ món để xem các lựa chọn và giá. Khách gọi món và thanh toán trực tiếp tại quầy.
+
+Trong `hoa-don.mjs`, điền `hoaDon.diaChi`, `hoaDon.dienThoai` và `gioMoCua` rồi khởi động lại. Các trường này và tên quán được công khai. Khi có địa chỉ, nút Chỉ đường mở Google Maps để tìm địa chỉ đó. Kiểm tra vị trí trên bản đồ trước khi chia sẻ.
+
+### Xem bằng điện thoại cùng Wi-Fi
+
+Mặc định trang chỉ mở trên máy chạy Lumi. Để chia sẻ menu, dừng máy chủ, chạy `ipconfig` trong PowerShell, lấy IPv4 của máy đang kết nối Wi-Fi. Thay IP ví dụ dưới đây bằng IP đó rồi chạy trong thư mục dự án.
+
+```powershell
+$env:LUMI_SITE_IP = "192.168.1.25"
+npm start
+```
+
+Mở http://192.168.1.25:3402 trên điện thoại với IP đã thay. Hai thiết bị cần liên lạc được với nhau trên mạng nội bộ. Nếu cần cấu hình tường lửa, chỉ cho phép TCP 3402 trên mạng nội bộ tin cậy. Dừng máy chủ rồi chạy `Remove-Item Env:LUMI_SITE_IP` và `npm start` để trở lại chế độ chỉ xem trên máy.
+
+### Quy chuẩn giao diện
+
+Trang khách dùng xanh rừng `#103e32` trên kem `#faf7ef`, vàng mật `#f8c66e` cho nút chính và nâu `#873d15` cho giá. Playfair Display dành cho tiêu đề, Be Vietnam Pro dành cho nội dung và điều khiển. Font và giấy phép nằm trong `public/fonts`. Khoảng cách dựa trên bước 4 px, nút tối thiểu 44 × 44 px. Chỉnh các quy tắc `.site` trong `public/styles.css` và hàm `openCafe()` trong `public/app.js`.
+
 ## Phạm vi
 
-Một máy, một quầy, một Admin. Không mở LAN, không cần điện thoại để gọi món. Chưa triển khai mời quản lý, thông báo toàn hệ thống hay nhiều cơ sở. Khi mở rộng cần phân quyền theo cơ sở, tách dữ liệu doanh thu và tách quyền cập nhật thương hiệu khỏi quyền xem doanh thu.
+Một máy, một quầy, một Admin. Quầy và màn hình thanh toán chỉ chạy trên máy thu ngân. Khách gọi món tại quầy. Chưa triển khai mời quản lý, thông báo toàn hệ thống hay nhiều cơ sở. Khi mở rộng cần phân quyền theo cơ sở, tách dữ liệu doanh thu và tách quyền cập nhật thương hiệu khỏi quyền xem doanh thu.
 
 Mã QR sử dụng QRCode của Kazuhiko Arase (MIT) trong qrcode-terminal. Xem thư mục qr.
 
