@@ -44,8 +44,7 @@ let menu,
   mode = "Tại quán",
   group = -1,
   editing = false,
-  ref,
-  guestPort;
+  ref;
 async function api(path, values) {
   const r = await fetch(
     "/api/" + path,
@@ -161,7 +160,6 @@ async function start() {
   tableCount = s.soBan;
   menu = s.menu;
   bank = s.bank;
-  guestPort = s.guest;
   render();
 }
 function render() {
@@ -173,7 +171,6 @@ function render() {
     btn("history", "Doanh thu") +
     btn("settings", "Ngân hàng") +
     "<span></span>" +
-    btn("display", "▣　Màn hình khách ↗", "gold") +
     btn("out", "Đăng xuất");
   main.innerHTML =
     '<section><div class="row"><h1>' +
@@ -461,18 +458,13 @@ function draw(o) {
     }),
   );
 }
-let pending = false,
-  seq = 0;
+let seq = 0;
 dlg.oncancel = (e) => {
   e.preventDefault();
   closeBox();
 };
 function closeBox() {
   seq++;
-  if (pending) {
-    pending = false;
-    api("clear", {});
-  }
   dlg.close();
 }
 async function checkout(method) {
@@ -489,9 +481,8 @@ async function checkout(method) {
   ref ??=
     "LUMI" + crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
   const b = { lines: cart, total: sum(), ref, method, mode, table, startedAt };
-  const o = await api("show", b);
+  const o = await api("show", { ...b, share: false });
   if (id !== seq) return;
-  pending = true;
   modal(
     "<h2>" +
       seat(o) +
@@ -522,7 +513,6 @@ async function checkout(method) {
     el.disabled = true;
     try {
       const sale = await api("pay", { ...b, cash: cash ? +cash.value : null });
-      pending = false;
       cart = [];
       table = "";
       ref = null;
@@ -647,13 +637,6 @@ document.onclick = async (e) => {
   switch (a) {
     case "close":
       closeBox();
-      break;
-    case "display":
-      window.open(
-        "http://127.0.0.1:" + guestPort,
-        "LumiGuest",
-        "popup,width=1150,height=780",
-      );
       break;
     case "manage":
     case "pos":

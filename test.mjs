@@ -15,6 +15,17 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
     const origin = "http://127.0.0.1:37241";
     const guest = "http://127.0.0.1:37242/";
     const site = "http://127.0.0.1:37243/";
+    for (const subset of ["latin", "vietnamese"]) {
+      for (const weight of [400, 600]) {
+        const font = await fetch(
+          `${origin}/fonts/be-vietnam-pro-${subset}-${weight}-normal.woff2`,
+        );
+        assert.equal(font.status, 200);
+        assert.equal(font.headers.get("content-type"), "font/woff2");
+        const bytes = Buffer.from(await font.arrayBuffer());
+        assert.equal(bytes.toString("ascii", 0, 4), "wOF2");
+      }
+    }
     const home = await fetch(site);
     assert.match(await home.text(), /body class="site"/);
     assert.equal(
@@ -75,6 +86,20 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
       (await (await fetch(guest + "display")).json()).order;
     assert.equal((await display()).total, 76000);
     assert.deepEqual(await readCatalog(), catalog);
+    const preview = await call("show", { ...order, share: false });
+    assert.equal((await preview.json()).total, 76000);
+    assert.equal(await display(), null);
+    const bank = { bank: "Demo", owner: "TEST", account: "001122", bin: "970403" };
+    assert.equal((await call("bank", bank)).status, 200);
+    const transfer = await call("show", {
+      ...order,
+      method: "Chuyển khoản",
+      share: false,
+    });
+    assert.ok((await transfer.json()).qr.length > 0);
+    assert.equal(await display(), null);
+    assert.equal((await call("show", order)).status, 200);
+    assert.equal((await display()).total, order.total);
     assert.equal((await call("pay", order)).status, 200);
     assert.equal(await display(), null);
     assert.equal(
@@ -124,6 +149,14 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
 });
 
 import { readFileSync } from "node:fs";
+test("Quầy không có nút hay cửa sổ chia sẻ và dùng đúng chữ tiếng Việt", () => {
+  for (const dir of ["public", "dist"]) {
+    const js = readFileSync(dir + "/app.js", "utf8");
+    assert.doesNotMatch(js, /Màn hình khách|LumiGuest|btn\("display"/);
+    assert.match(js, /Đăng nhập tại quầy/);
+    assert.match(js, /Đơn tại quầy/);
+  }
+});
 test("HTML và JS không chứa CSS, script hoặc trình xử lý nội tuyến", () => {
   const html = readFileSync("public/index.html", "utf8");
   const js = readFileSync("public/app.js", "utf8");

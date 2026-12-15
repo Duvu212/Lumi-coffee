@@ -478,7 +478,8 @@ async function api(req, res, path) {
         order.qr = makeQR(bank(), order.total, order.ref);
         order.bank = bank();
       }
-      display = { ...order, until: Date.now() + 300000 };
+      // Quầy mới chỉ xem trước tại chỗ. Giữ hành vi /show cho ứng dụng cũ.
+      display = b.share === false ? null : { ...order, until: Date.now() + 300000 };
       return order;
     }
     check(
@@ -541,7 +542,6 @@ function listen(mode, host = "127.0.0.1") {
         });
       }
       if (
-        site &&
         /^fonts\/(playfair-display|be-vietnam-pro)-(latin|vietnamese)-(400|600|wght)-(normal|italic)\.woff2$/.test(
           path,
         )
