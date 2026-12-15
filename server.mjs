@@ -1,4 +1,6 @@
-import { soBan, hoaDon } from "./hoa-don.mjs";
+import * as shop from "./hoa-don.mjs";
+import { isIPv4 } from "node:net";
+const { soBan, hoaDon, gioMoCua = "" } = shop;
 if (!Number.isInteger(soBan) || soBan < 1 || soBan > 999)
   throw Error("Số bàn phải từ 1 đến 999");
 import { createServer as httpServer } from "node:http";
@@ -491,9 +493,28 @@ async function api(req, res, path) {
   }
   fail(404, "Không tìm thấy");
 }
-function listen() {
-  const host = "127.0.0.1";
-  const allowedHosts = [host + ":" + port, "localhost:" + port];
+// Chỉ gửi dữ liệu cần cho thực đơn. Cấu hình hóa đơn còn chứa Wi-Fi riêng.
+function publicMenu() {
+  const { tenQuan, diaChi, dienThoai } = hoaDon;
+  return {
+    shop: { tenQuan, diaChi, dienThoai, gioMoCua },
+    items: menu()
+      .filter((p) => p.active)
+      .map(({ id, group, name, price, options, hit, photo }) => ({
+        id,
+        group,
+        name,
+        price,
+        options,
+        hit,
+        photo,
+      })),
+  };
+}
+
+function listen(host, counter) {
+  const allowedHosts = [host + ":" + port];
+  if (counter) allowedHosts.push("localhost:" + port);
   const server = httpServer(async (req, res) => {
     try {
       res.setHeader(
@@ -503,8 +524,15 @@ function listen() {
       res.setHeader("Cache-Control", "no-store");
       check(allowedHosts.includes(req.headers.host));
       const path = req.url.split("?")[0].slice(1);
+      if (!counter && req.method !== "GET") fail(405, "Chỉ hỗ trợ xem menu");
+      if (path === "lumi/menu.json" && req.method === "GET")
+        return send(res, 200, publicMenu());
+      if (path === "lumi" || path === "lumi/" || (!counter && !path)) {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.end(readFileSync(resolve(root, "public/lumi.html")));
+      }
       if (
-        /^fonts\/be-vietnam-pro-(latin|vietnamese)-(400|600)-normal\.woff2$/.test(
+        /^fonts\/(?:be-vietnam-pro-(?:latin|vietnamese)-(?:400|600)-normal|playfair-display-(?:latin|vietnamese)-wght-(?:normal|italic))\.woff2$/.test(
           path,
         )
       ) {
@@ -514,9 +542,14 @@ function listen() {
         res.setHeader("Cache-Control", "public, max-age=604800");
         return res.end(readFileSync(resolve(root, "public", path)));
       }
-      if (path.startsWith("api/"))
+      if (counter && path.startsWith("api/"))
         return send(res, 200, await api(req, res, path.slice(4)));
       if (/^assets\/[a-f0-9]{64}$/.test(path)) {
+        if (
+          !counter &&
+          !menu().some((p) => p.active && p.photo === path.slice(7))
+        )
+          fail(404, "Không tìm thấy");
         const r = db
           .prepare("SELECT * FROM photos WHERE id=?")
           .get(path.slice(7));
@@ -535,7 +568,10 @@ function listen() {
         "app.js": "text/javascript",
         "styles.css": "text/css",
       }[path];
-      if (typeof mime !== "string" && !/^assets\/\d+\.webp$/.test(path))
+      if (
+        typeof mime !== "string" &&
+        !/^assets\/(?:[1-9]|[12]\d|3[0-4]|lumi-hero)\.webp$/.test(path)
+      )
         fail(404, "Không tìm thấy");
       res.setHeader(
         "Content-Type",
@@ -549,8 +585,23 @@ function listen() {
       });
     }
   });
-  server.listen(port, host, () =>
-    console.log("Thu ngân", "http://" + host + ":" + port),
-  );
+  if (!counter)
+    server.on("error", (err) =>
+      console.error("Không mở được thực đơn qua Wi-Fi", err.message),
+    );
+  server.listen(port, host, () => {
+    if (counter) console.log("Thu ngân", "http://" + host + ":" + port);
+  });
 }
-listen();
+listen("127.0.0.1", true);
+const menuIP = process.env.LUMI_MENU_IP;
+if (menuIP) {
+  // Cùng cổng, giao diện mạng riêng, không chấp nhận API thu ngân.
+  if (
+    isIPv4(menuIP) &&
+    menuIP !== "127.0.0.1" &&
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)/.test(menuIP)
+  )
+    listen(menuIP, false);
+  else console.error("LUMI_MENU_IP cần là địa chỉ IPv4 nội bộ của máy.");
+}

@@ -11,6 +11,32 @@
 7. Chỉ xác nhận sau khi đã thu tiền hoặc kiểm tra báo có. Không tự đồng bộ ngân hàng. Nút xác nhận ghi doanh thu ngay. Có thể hủy đơn trong Đơn hàng, cần tự hoàn tiền nếu đã thu. Vào Doanh thu → chọn ngày → chọn đơn để in lại. Máy in nhiệt chọn khổ 80 mm, tắt đầu và chân trang trình duyệt, thử tỷ lệ 100%. Phiếu bán hàng nội bộ, chưa tích hợp hóa đơn điện tử.
 8. Đăng xuất cuối ca. Dừng máy chủ trước khi sao lưu cả thư mục data sang vị trí riêng tư. Dữ liệu SQLite lưu tại máy, không mã hóa riêng. Giới hạn quyền truy cập Windows và không gửi thư mục data cho người khác.
 
+## Trang chủ và thực đơn
+
+Trên máy thu ngân, mở [trang Lumi](http://127.0.0.1:3400/lumi) hoặc chọn **Xem menu** ở màn hình đăng nhập. Đường dẫn [thực đơn](http://127.0.0.1:3400/lumi#menu) đi thẳng tới danh sách món. Quầy vẫn ở [địa chỉ cũ](http://127.0.0.1:3400/).
+
+Khách có thể tìm tên không dấu, lọc theo nhóm, lưu món yêu thích trên trình duyệt và xem giá tạm tính theo lựa chọn và topping. Quán nhận đơn và thu tiền tại quầy. Khi đổi món, ảnh, giá hay trạng thái **Đang bán** trong quầy, hãy tải lại trang Lumi để xem cập nhật.
+
+Điền `hoaDon.diaChi`, `hoaDon.dienThoai` và `gioMoCua` trong [hoa-don.mjs](hoa-don.mjs) rồi khởi động lại. Mục **Ghé Lumi** ẩn các dòng còn trống. Nút **Chỉ đường** mở Google Maps khi có địa chỉ. Tên và mật khẩu Wi-Fi trên hóa đơn không được gửi tới trang thực đơn.
+
+### Xem trên điện thoại qua Wi-Fi của quán
+
+Mặc định chỉ máy thu ngân truy cập được. Để cho phép điện thoại xem menu, kết nối hai thiết bị vào cùng mạng nội bộ. Trong PowerShell trên máy thu ngân, dừng máy chủ bằng Ctrl+C và chạy `ipconfig`. Lấy địa chỉ IPv4 của kết nối đang dùng rồi thay địa chỉ ví dụ trong lệnh sau.
+
+```powershell
+$env:LUMI_MENU_IP = "192.168.1.25"
+npm start
+```
+
+Trên điện thoại mở `http://192.168.1.25:3400/lumi` với địa chỉ vừa điền. Máy chủ trên địa chỉ này chỉ phục vụ trang Lumi, tài nguyên và thực đơn, không nhận các yêu cầu API của quầy. Nếu thiết bị không kết nối được, kiểm tra tường lửa của mạng riêng và chế độ cách ly thiết bị trên Wi-Fi. Để tắt, nhấn Ctrl+C, chạy `Remove-Item Env:LUMI_MENU_IP` trong cùng cửa sổ rồi chạy lại `npm start`.
+
+### Giao diện Lumi
+
+- Xanh rừng `#103e32` cho chữ và điều hướng, nền kem `#fcf9f2`, vàng mật `#f8c66e` cho nút chính, nâu espresso `#874016` cho giá.
+- Tiêu đề dùng Playfair Display, nội dung dùng Be Vietnam Pro. Cả hai được phục vụ tại máy, có bộ ký tự tiếng Việt.
+- Thẻ món xếp 2–4 cột, bộ lọc cách nhau 8 px, vùng bấm tối thiểu 44 px. Dùng Tab và Enter để chọn món, Escape để đóng chi tiết. Ảnh đầu trang là ảnh minh họa tạo bằng AI tại `public/assets/lumi-hero.webp`.
+- Xem ảnh chụp giao diện [trang chủ 375 px](docs/trang-chu-mobile.jpg), [thực đơn 375 px](docs/menu-mobile.jpg), [máy tính bảng 768 px](docs/may-tinh-bang.jpg) và [máy tính 1440 px](docs/trang-chu.jpg).
+
 ## Phạm vi
 
 Một máy, một quầy, một Admin. Máy chủ chỉ mở quầy thu ngân tại `http://127.0.0.1:3400` theo mặc định. Mã QR thanh toán hiển thị ngay trong cửa sổ thu ngân. Khách gọi món tại quầy. Chưa triển khai mời quản lý, thông báo toàn hệ thống hay nhiều cơ sở. Khi mở rộng cần phân quyền theo cơ sở, tách dữ liệu doanh thu và tách quyền cập nhật thương hiệu khỏi quyền xem doanh thu.

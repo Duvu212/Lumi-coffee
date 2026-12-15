@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#103e32" />
+    <title>Lumi Coffee · Cà phê, trà và bánh</title>
+    <link rel="icon" href="/assets/lumi.png" />
+    <link rel="preload" href="/assets/lumi-hero.webp" as="image" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="cafe" id="home">
+    <a class="skipLink" href="#menu">Đến thực đơn</a>
+    <header>
+      <div class="wrap topbar">
+        <a href="#home" class="brand" aria-label="Lumi Coffee, trang chủ">
+          <img
+            src="/assets/lumi.png"
+            alt="Lumi Coffee"
+            width="98"
+            height="49"
+          />
+        </a>
+        <nav aria-label="Điều hướng chính">
+          <a href="#home" aria-current="location">Trang chủ</a>
+          <a href="#menu">Thực đơn</a>
+          <a href="#visit">Ghé Lumi</a>
+        </nav>
+        <button
+          id="saved"
+          type="button"
+          aria-pressed="false"
+          aria-label="Yêu thích"
+          disabled
+        >
+          <span data-icon="heart"></span
+          ><span class="savedLabel">Yêu thích</span><b>0</b>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="shopName">
+        <img
+          src="/assets/lumi-hero.webp"
+          width="2172"
+          height="724"
+          fetchpriority="high"
+          alt="Cà phê muối Lumi phủ kem mịn và bánh sừng bò"
+        />
+        <div class="wrap">
+          <p class="kicker">Cà phê <i></i> Trà <i></i> Bánh</p>
+          <h1 id="shopName">Lumi <em>Coffee</em></h1>
+          <p class="lead">
+            Góc riêng để tập trung, bàn chung để chuyện trò. Hôm nay bạn muốn
+            uống gì?
+          </p>
+          <a class="cta" href="#menu"
+            >Xem menu <span data-icon="down"></span
+          ></a>
+        </div>
+      </section>
+      <section
+        id="menu"
+        class="wrap"
+        aria-labelledby="menuHeading"
+        tabindex="-1"
+      >
+        <div class="menuTitle">
+          <h2 id="menuHeading">Thực đơn</h2>
+          <label class="searchBox">
+            <span data-icon="search"></span>
+            <input
+              type="search"
+              id="query"
+              autocomplete="off"
+              placeholder="Tìm món yêu thích…"
+              aria-label="Tìm theo món hoặc hương vị"
+              disabled
+            />
+          </label>
+        </div>
+        <div class="categories" role="group" aria-label="Nhóm món"></div>
+        <div id="results" role="status" aria-atomic="true">
+          Đang tải thực đơn…
+        </div>
+        <div class="products"></div>
+      </section>
+    </main>
+    <footer id="visit" tabindex="-1">
+      <div class="wrap visitInner">
+        <div>
+          <h2>Ghé Lumi</h2>
+          <p>
+            Bạn có thể ngồi lại hoặc mang đi.<br />Gọi món và thanh toán tại
+            quầy.
+          </p>
+        </div>
+        <div class="contact"></div>
+        <a class="toTop" href="#home" aria-label="Về đầu trang"
+          ><span data-icon="up"></span
+        ></a>
+      </div>
+    </footer>
+    <dialog aria-labelledby="dishName"></dialog>
+    <script src="/app.js"></script>
+  </body>
+</html>
