@@ -11,7 +11,11 @@ Quầy trực tuyến dùng một tên miền HTTPS của dự án Vercel và m�
 2. Chạy `git pull --ff-only origin main` rồi `npm run deploy`. Lệnh này dùng Vercel CLI qua npx. Lần đầu đăng nhập Vercel trong trình duyệt và chọn đúng tài khoản. Liên kết dự án riêng cho quầy hoặc tạo mới, ví dụ `lumi-coffee-duvu212`. Dùng thư mục gốc hiện tại và cấu hình mặc định của repo.
 3. Chọn `y` để thêm Turso nếu dự án chưa có. Chọn khu vực gần Singapore nếu có tùy chọn. Kiểm tra chi phí trên màn hình xác nhận. Nếu dự án đã có Turso, chọn `n`. Khi cần cài bằng giao diện, mở [Turso trên Vercel Marketplace](https://vercel.com/marketplace/tursocloud/database), liên kết vào Production của đúng dự án rồi chạy lại lệnh. Hai biến Production cần có là `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN`. Không đưa chúng lên GitHub hoặc vào trình duyệt của quầy.
 4. Nếu đã có tài khoản trên máy, chọn `y` ở bước chuyển dữ liệu. Thao tác này đọc `data/lumi.sqlite` và chuyển thông tin đăng nhập đã băm, thực đơn, ảnh món đang dùng, cài đặt, ngân hàng, Wi-Fi, đơn nháp và hóa đơn vào Turso. Phiên đăng nhập không được chuyển. Chương trình dừng nếu đích đã có Admin hoặc đơn hàng. Nếu chưa có dữ liệu và muốn tạo tài khoản mới, chọn tạo mã `LUMI_SETUP_KEY` dài từ 20 đến 256 ký tự. Chỉ chủ quán nhập mã đó khi mở quầy lần đầu. Không tạo Admin mới nếu bạn định nhập tài khoản cũ.
-5. Dùng địa chỉ chính thức trong **Vercel → Project → Settings → Domains**. Chọn domain Production kết thúc bằng `.vercel.app`, lưu vào dấu trang rồi kiểm tra trên máy thứ hai. Đối chiếu doanh thu, giá, tài khoản nhận tiền và hóa đơn trước khi bán thật. Khi đã có Admin, có thể xóa mã tạo Admin trên Vercel rồi triển khai lại.
+5. Chờ dòng **LINK DÙNG HẰNG NGÀY**. Lệnh chỉ in dòng này sau khi tìm được tên miền Production `.vercel.app` và kiểm tra cả giao diện Lumi lẫn kết nối dữ liệu. Lưu link vào dấu trang trên các máy rồi đăng nhập. Đối chiếu doanh thu, giá, tài khoản nhận tiền và hóa đơn trước khi bán thật. Khi đã có Admin, có thể xóa mã tạo Admin trên Vercel rồi triển khai lại.
+
+### Tìm lại link hoặc kiểm tra kết nối
+
+Trong thư mục đã liên kết Vercel, chạy `npm run deploy -- --check`. Lệnh này không triển khai lại, không tạo Admin và không nhập dữ liệu. Nếu chưa tìm được tên miền, kiểm tra **Vercel → Project → Settings → Domains**. Nếu báo thiếu Turso, kiểm tra hai biến Production ở bước 3 rồi triển khai lại. Nếu đã nhập tài khoản và hóa đơn, bỏ qua bước chuyển dữ liệu khi chạy lại.
 
 ### Vận hành
 

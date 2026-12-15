@@ -1,6 +1,39 @@
 // Chạy driver HTTP với SQLite thật trong RAM, kể cả bước chuyển tiếp baton.
 import assert from "node:assert/strict";
+import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { checkCounter, productionURL } from "./deploy.mjs";
+
+test("Chỉ chọn tên miền Production .vercel.app đã xác minh", () => {
+  const good = { name: "lumi-example.vercel.app", verified: true };
+  const skip = [
+    { ...good, name: "other.vercel.app.invalid" },
+    { ...good, name: "sub.other.vercel.app" },
+    { ...good, verified: false },
+    { ...good, gitBranch: "feature" },
+    { ...good, target: "preview" },
+    { ...good, redirect: "elsewhere.example" },
+    { ...good, customEnvironmentId: "env_test" },
+  ];
+  assert.throws(() => productionURL(skip), /Production/);
+  assert.equal(productionURL([...skip, good]), "https://" + good.name);
+});
+
+test("Chỉ báo quầy sẵn sàng nếu trang và dữ liệu trực tuyến cùng hoạt động", async () => {
+  const host = "https://lumi-example.vercel.app";
+  const check = (body, status = 200) =>
+    checkCounter(host, async (url, options) => {
+      assert.equal(options.redirect, "error");
+      if (url === host + "/") return new Response("<title>Lumi Coffee</title>");
+      assert.equal(url, host + "/api/state");
+      return Response.json(body, { status });
+    });
+  assert.equal(await check({ setup: false, cloud: true }), false);
+  assert.equal(await check({ setup: true, cloud: true }), true);
+  await assert.rejects(check({ setup: false }), /dữ liệu/);
+  await assert.rejects(check({ error: "Thiếu Turso" }, 503), /Thiếu Turso/);
+  await assert.rejects(checkCounter(host, async () => new Response("Login")), /quyền/);
+});
 export function simulation() {
   const sql = new DatabaseSync(":memory:");
   let next = 0;
@@ -68,7 +101,6 @@ export function simulation() {
   }
   return { transport, sql, streams };
 }
-import test from "node:test";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
