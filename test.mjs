@@ -5,16 +5,30 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
-test("Quầy, màn khách, doanh thu và menu công khai", async () => {
+test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doanh thu", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lumi-test-"));
   const proc = spawn(process.execPath, ["server.mjs"], {
     env: { ...process.env, LUMI_PORT: "37241", LUMI_DATA_DIR: dir },
   });
   try {
-    await once(proc.stdout, "data");
+    const [startup] = await once(proc.stdout, "data");
     const origin = "http://127.0.0.1:37241";
-    const guest = "http://127.0.0.1:37242/";
-    const site = "http://127.0.0.1:37243/";
+    assert.equal(startup.toString().trim(), "Thu ngân " + origin);
+    for (const port of [37242, 37243]) {
+      await assert.rejects(
+        fetch("http://127.0.0.1:" + port),
+        (error) => error.cause?.code === "ECONNREFUSED",
+      );
+    }
+    const pos = await fetch(origin);
+    assert.match(await pos.text(), /body class="pos"/);
+    assert.equal(
+      pos.headers.get("content-security-policy"),
+      "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+    );
+    for (const path of ["/display", "/catalog", "/catalog.json"]) {
+      assert.equal((await fetch(origin + path)).status, 404);
+    }
     for (const subset of ["latin", "vietnamese"]) {
       for (const weight of [400, 600]) {
         const font = await fetch(
@@ -26,27 +40,6 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
         assert.equal(bytes.toString("ascii", 0, 4), "wOF2");
       }
     }
-    const home = await fetch(site);
-    assert.match(await home.text(), /body class="site"/);
-    assert.equal(
-      home.headers.get("content-security-policy"),
-      "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
-    );
-    for (const path of ["api/state", "api/history", "display"])
-      assert.equal((await fetch(site + path)).status, 404);
-    assert.equal(
-      (await fetch(site + "catalog", { method: "POST" })).status,
-      405,
-    );
-    const readCatalog = async () => (await fetch(site + "catalog")).json();
-    const catalog = await readCatalog();
-    assert.deepEqual(Object.keys(catalog.shop).sort(), [
-      "diaChi",
-      "dienThoai",
-      "gioMoCua",
-      "tenQuan",
-    ]);
-    assert.equal(catalog.menu.length, 33);
     let cookie = "";
     const call = (path, b) =>
       fetch(origin + "/api/" + path, {
@@ -60,8 +53,10 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
       password: "LocalTestOnly123",
     });
     cookie = res.headers.get("set-cookie").split(";")[0];
-    assert.equal((await (await call("state")).json()).menu.length, 33);
-    assert.equal((await fetch(guest + "api/history")).status, 404);
+    const readState = async () => (await call("state")).json();
+    const state = await readState();
+    assert.equal(state.menu.length, 33);
+    assert.ok(!("guest" in state));
     const order = {
       startedAt: Date.now() - 120000,
       lines: [{ id: "4", variant: 0, qty: 2, extras: ["30"], note: "" }],
@@ -82,26 +77,17 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
       assert.equal((await call("show", { ...order, table })).status, 400);
     for (const table of ["01", 50])
       assert.equal((await call("show", { ...order, table })).status, 200);
-    const display = async () =>
-      (await (await fetch(guest + "display")).json()).order;
-    assert.equal((await display()).total, 76000);
-    assert.deepEqual(await readCatalog(), catalog);
-    const preview = await call("show", { ...order, share: false });
+    const preview = await call("show", order);
     assert.equal((await preview.json()).total, 76000);
-    assert.equal(await display(), null);
     const bank = { bank: "Demo", owner: "TEST", account: "001122", bin: "970403" };
     assert.equal((await call("bank", bank)).status, 200);
     const transfer = await call("show", {
       ...order,
       method: "Chuyển khoản",
-      share: false,
     });
     assert.ok((await transfer.json()).qr.length > 0);
-    assert.equal(await display(), null);
-    assert.equal((await call("show", order)).status, 200);
-    assert.equal((await display()).total, order.total);
+    assert.equal((await (await call("history")).json()).length, 0);
     assert.equal((await call("pay", order)).status, 200);
-    assert.equal(await display(), null);
     assert.equal(
       (await call("show", { ...order, ref: "LUMI123456789ABA", table: "05" }))
         .status,
@@ -134,9 +120,10 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
       (await call("show", { ...order, ref: "LUMI123456789ABA" })).status,
       200,
     );
-    const first = catalog.menu[0];
+    const first = state.menu[0];
     assert.equal((await call("edit", { ...first, active: false })).status, 200);
-    assert.ok(!(await readCatalog()).menu.some((p) => p.id === first.id));
+    const edited = (await readState()).menu.find((p) => p.id === first.id);
+    assert.equal(edited.active, false);
     await call("logout", {});
     assert.equal((await call("history")).status, 401);
   } finally {
@@ -150,12 +137,10 @@ test("Quầy, màn khách, doanh thu và menu công khai", async () => {
 
 import { readFileSync } from "node:fs";
 test("Quầy không có nút hay cửa sổ chia sẻ và dùng đúng chữ tiếng Việt", () => {
-  for (const dir of ["public", "dist"]) {
-    const js = readFileSync(dir + "/app.js", "utf8");
-    assert.doesNotMatch(js, /Màn hình khách|LumiGuest|btn\("display"/);
-    assert.match(js, /Đăng nhập tại quầy/);
-    assert.match(js, /Đơn tại quầy/);
-  }
+  const js = readFileSync("public/app.js", "utf8");
+  assert.doesNotMatch(js, /Màn hình khách|LumiGuest|openCafe|btn\("display"/);
+  assert.match(js, /Đăng nhập tại quầy/);
+  assert.match(js, /Đơn tại quầy/);
 });
 test("HTML và JS không chứa CSS, script hoặc trình xử lý nội tuyến", () => {
   const html = readFileSync("public/index.html", "utf8");

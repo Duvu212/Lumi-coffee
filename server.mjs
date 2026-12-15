@@ -1,6 +1,4 @@
-import * as config from "./hoa-don.mjs";
-const { soBan, hoaDon, gioMoCua = "" } = config;
-import { isIPv4 } from "node:net";
+import { soBan, hoaDon } from "./hoa-don.mjs";
 if (!Number.isInteger(soBan) || soBan < 1 || soBan > 999)
   throw Error("Số bàn phải từ 1 đến 999");
 import { createServer as httpServer } from "node:http";
@@ -76,16 +74,15 @@ function gmail(value) {
   if (!match) fail(400, "Nhập địa chỉ Gmail hợp lệ.");
   return match[1].replaceAll(".", "") + "@gmail.com";
 }
-const lan = false;
-const port = Number(process.env.LUMI_PORT || (lan ? 8443 : 3400));
-if (!Number.isInteger(port) || port < 1 || port > 65533)
+const port = Number(process.env.LUMI_PORT || 3400);
+if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("LUMI_PORT invalid");
 const localOrigins = new Set([
   "http://localhost:" + port,
   "http://127.0.0.1:" + port,
 ]);
 const sessionLifetime = 12 * 60 * 60 * 1000;
-const cookieName = lan ? "__Host-lumi_session" : "lumi_counter";
+const cookieName = "lumi_counter";
 const keyOptions = { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
 const derive = promisify(scrypt);
 let runningDerivations = 0;
@@ -103,8 +100,7 @@ function cookie(value, age) {
     "=" +
     value +
     "; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=" +
-    age +
-    (lan ? "; Secure" : "")
+    age
   );
 }
 function sessionToken(request) {
@@ -241,7 +237,6 @@ const menu = () => get("counterMenu", menuSeed),
 const check = (ok, msg = "Dữ liệu chưa hợp lệ") => {
   if (!ok) fail(400, msg);
 };
-let display = null;
 function tableName(v) {
   const n = String(v ?? "").trim();
   check(
@@ -321,7 +316,7 @@ async function api(req, res, path) {
   const logged = !!user && user.id === admin()?.id;
   if (path === "state")
     return logged
-      ? { menu: menu(), bank: bank(), guest: port + 1, soBan, hoaDon }
+      ? { menu: menu(), bank: bank(), soBan, hoaDon }
       : { setup: !admin() };
   if (path === "login" && post) {
     if (!admin()) {
@@ -403,7 +398,6 @@ async function api(req, res, path) {
   }
   if (path === "logout") {
     db.prepare("DELETE FROM sessions").run();
-    display = null;
     return {};
   }
   if (path === "bank") {
@@ -415,7 +409,6 @@ async function api(req, res, path) {
       "Kiểm tra BIN 6 số, số tài khoản và tên",
     );
     put("bank", b);
-    display = null;
     return {};
   }
   if (path === "edit") {
@@ -462,10 +455,6 @@ async function api(req, res, path) {
     put("counterMenu", list);
     return list;
   }
-  if (path === "clear") {
-    display = null;
-    return {};
-  }
   if (path === "show" || path === "pay") {
     const order = quote(b);
     if (db.prepare("SELECT id FROM sales WHERE ref=?").get(order.ref))
@@ -478,8 +467,6 @@ async function api(req, res, path) {
         order.qr = makeQR(bank(), order.total, order.ref);
         order.bank = bank();
       }
-      // Quầy mới chỉ xem trước tại chỗ. Giữ hành vi /show cho ứng dụng cũ.
-      display = b.share === false ? null : { ...order, until: Date.now() + 300000 };
       return order;
     }
     check(
@@ -500,20 +487,13 @@ async function api(req, res, path) {
       .prepare("INSERT OR IGNORE INTO sales(ref,created,details) VALUES(?,?,?)")
       .run(order.ref, created, JSON.stringify(order));
     check(r.changes, "Đơn đã thu. Xem lịch sử để in lại.");
-    display = null;
     return { ...order, id: r.lastInsertRowid, created };
   }
   fail(404, "Không tìm thấy");
 }
-const siteIP = process.env.LUMI_SITE_IP || "127.0.0.1";
-function listen(mode, host = "127.0.0.1") {
-  const guest = mode === "guest",
-    site = mode === "site";
-  const n = port + (site ? 2 : guest ? 1 : 0);
-  const allowedHosts = (
-    host === "127.0.0.1" ? [host, "localhost"] : [host]
-  ).map((h) => h + ":" + n);
-
+function listen() {
+  const host = "127.0.0.1";
+  const allowedHosts = [host + ":" + port, "localhost:" + port];
   const server = httpServer(async (req, res) => {
     try {
       res.setHeader(
@@ -523,26 +503,8 @@ function listen(mode, host = "127.0.0.1") {
       res.setHeader("Cache-Control", "no-store");
       check(allowedHosts.includes(req.headers.host));
       const path = req.url.split("?")[0].slice(1);
-      if (site && req.method !== "GET") fail(405, "Chỉ hỗ trợ xem menu");
-      if (site && path === "catalog") {
-        const { tenQuan, diaChi, dienThoai } = hoaDon;
-        return send(res, 200, {
-          shop: { tenQuan, diaChi, dienThoai, gioMoCua },
-          menu: menu()
-            .filter((p) => p.active)
-            .map(({ id, name, price, group, options, photo, hit }) => ({
-              id,
-              name,
-              price,
-              group,
-              options,
-              photo,
-              hit,
-            })),
-        });
-      }
       if (
-        /^fonts\/(playfair-display|be-vietnam-pro)-(latin|vietnamese)-(400|600|wght)-(normal|italic)\.woff2$/.test(
+        /^fonts\/be-vietnam-pro-(latin|vietnamese)-(400|600)-normal\.woff2$/.test(
           path,
         )
       ) {
@@ -552,16 +514,9 @@ function listen(mode, host = "127.0.0.1") {
         res.setHeader("Cache-Control", "public, max-age=604800");
         return res.end(readFileSync(resolve(root, "public", path)));
       }
-      if (guest && path === "display")
-        return send(res, 200, {
-          menu: menu().filter((p) => p.active),
-          order: display?.until > Date.now() ? display : null,
-        });
-      if (mode === "pos" && path.startsWith("api/"))
+      if (path.startsWith("api/"))
         return send(res, 200, await api(req, res, path.slice(4)));
       if (/^assets\/[a-f0-9]{64}$/.test(path)) {
-        if (site && !menu().some((p) => p.active && p.photo === path.slice(7)))
-          fail(404, "Không tìm thấy");
         const r = db
           .prepare("SELECT * FROM photos WHERE id=?")
           .get(path.slice(7));
@@ -586,8 +541,7 @@ function listen(mode, host = "127.0.0.1") {
         "Content-Type",
         mime ? mime + "; charset=utf-8" : "image/webp",
       );
-      const file = readFileSync(resolve(root, "public", path || "index.html"));
-      res.end(path ? file : file.toString().replace("MODE", mode));
+      res.end(readFileSync(resolve(root, "public", path || "index.html")));
     } catch (e) {
       if (!e.status) console.error(e);
       send(res, e.status || 500, {
@@ -595,20 +549,8 @@ function listen(mode, host = "127.0.0.1") {
       });
     }
   });
-  if (site)
-    server.on("error", (err) =>
-      console.error("Không mở được trang khách", host, n, err.message),
-    );
-  server.listen(n, host, () =>
-    console.log(
-      site ? "Trang chủ" : guest ? "Màn hình khách" : "Thu ngân",
-      "http://" + host + ":" + n,
-    ),
+  server.listen(port, host, () =>
+    console.log("Thu ngân", "http://" + host + ":" + port),
   );
 }
-listen("pos");
-listen("guest");
-listen("site");
-if (!isIPv4(siteIP) || siteIP === "0.0.0.0")
-  console.error("LUMI_SITE_IP cần là địa chỉ IPv4 cụ thể của máy");
-else if (siteIP !== "127.0.0.1") listen("site", siteIP);
+listen();
