@@ -10,6 +10,3 @@ export const hoaDon = {
   loiCamOn: "Xin cám ơn, hẹn gặp lại quý khách!",
   dongThem: "",
 };
-
-// /lumi hiển thị tên quán, địa chỉ, số điện thoại và giờ mở cửa nếu đã điền.
-export const gioMoCua = "";

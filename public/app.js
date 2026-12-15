@@ -23,12 +23,11 @@ const esc = (s) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll('"', "&quot;");
-const photoUrl = (p) =>
-  "/assets/" + p.photo + (typeof p.photo === "number" ? ".webp" : "");
-const img = (p) => '<img alt="" src="' + photoUrl(p) + '">';
-const optionPrice = (p, option) =>
-  p.price + Number(option.match(/\+(\d+)$/)?.[1] || 0);
-const optionName = (option) => option.replace(/\s*\+\d+$/, "");
+const img = (p) =>
+  '<img alt="" src="/assets/' +
+  p.photo +
+  (typeof p.photo === "number" ? ".webp" : "") +
+  '">';
 const btn = (a, t, c = "") =>
   '<button type="button" data-a="' +
   a +
@@ -93,7 +92,6 @@ async function start() {
   if (!s.menu) {
     main.className = "login";
     main.innerHTML = `
-      <a class="browse-link" href="/lumi">Xem menu</a>
       <div class="opening">
         <div class="scene">
           <div class="sunrise" aria-hidden="true"></div>
@@ -177,7 +175,7 @@ function render() {
   main.innerHTML =
     '<section><div class="row"><h1>' +
     (editing ? "Quản lý thực đơn" : "Chọn món") +
-    '</h1><input id="search" aria-label="Tìm tên món" placeholder="Tìm tên món…">' +
+    '</h1><input id="search" placeholder="Tìm tên món…">' +
     (editing ? btn("new", "＋ Thêm món", "dark") : "") +
     "</div><nav>" +
     ["Tất cả", ...groups]
@@ -320,7 +318,10 @@ function choose(p) {
       v = +d.variant || 0,
       o = opts[v],
       ts = extras.filter((t) => d[t.id]);
-    const price = optionPrice(p, o) + ts.reduce((a, t) => a + t.price, 0);
+    const price =
+      p.price +
+      Number(o.match(/\+(\d+)$/)?.[1] || 0) +
+      ts.reduce((a, t) => a + t.price, 0);
     return {
       id: p.id,
       variant: v,
@@ -328,7 +329,7 @@ function choose(p) {
       extras: ts.map((t) => t.id),
       note: d.note,
       price,
-      name: [p.name, optionName(o), ...ts.map((t) => t.name)]
+      name: [p.name, o.replace(/\s*\+\d+$/, ""), ...ts.map((t) => t.name)]
         .filter(Boolean)
         .join(" · "),
     };
@@ -850,280 +851,4 @@ async function orders(filter = -1, search = "") {
   paint();
 }
 
-if (document.body.classList.contains("cafe")) initMenu();
-else start();
-
-// Thực đơn dành cho khách. Không đọc trạng thái đăng nhập hoặc giỏ của quầy.
-function menuIcon(name) {
-  const paths = {
-    heart:
-      "M20.8 4.8a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 1 0-7.8 7.8L12 21l8.8-8.4a5.5 5.5 0 0 0 0-7.8Z",
-    search: "M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2 6 6 6",
-    down: "M12 3v17m-7-7 7 7 7-7",
-    up: "M12 21V4m-7 7 7-7 7 7",
-    close: "M5 5l14 14M5 19 19 5",
-    pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
-    clock: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2",
-    grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
-    coffee:
-      "M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 9h2a3 3 0 1 1 0 6h-2M6 3v2m4-3v3m4-2v2",
-    fruit: "M4 10h16l-2 11H6zM7 10l-1-6H3m10 6a5 5 0 1 1 7 0M9 15l2 2m4-4v1",
-    leaf: "M20 3c-4 4-12 0-15 7a7 7 0 0 0 8 10c8-2 9-12 7-17ZM3 22l12-12",
-    pastry:
-      "M4 11c0-3 2-5 5-5l1 10c-3 0-6-1-6-5ZM20 11c0-3-2-5-5-5l-1 10c3 0 6-1 6-5ZM9 6c0-2 6-2 6 0M10 16q2 2 4 0M4 10C1 12 1 17 4 20l3-4M20 10c3 2 3 7 0 10l-3-4",
-    bowl: "M2 11h20c0 5-4 9-10 9S2 16 2 11ZM5 11a3 3 0 0 1 6 0m1 0a3 3 0 0 1 6 0M8 8a3 3 0 1 1 6-1m2 1 5-5",
-    star: "m12 2 3 6.5 7 .9-5.2 5 1.3 7-6.1-3.5-6.1 3.5 1.3-7-5.2-5 7-.9Z",
-  };
-  return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
-}
-
-async function initMenu() {
-  const saved = $("#saved"),
-    query = $("#query"),
-    grid = $(".products"),
-    filters = $(".categories"),
-    results = $("#results"),
-    section = $("#menu");
-  for (const spot of document.querySelectorAll("[data-icon]"))
-    spot.innerHTML = menuIcon(spot.dataset.icon);
-  const navLinks = head.querySelectorAll("nav a");
-  function markSection() {
-    const menuTop = section.getBoundingClientRect().top;
-    const id =
-      menuTop > innerHeight * 0.3
-        ? "#home"
-        : $("#visit").getBoundingClientRect().bottom <= innerHeight + 2 &&
-            (location.hash === "#visit" || menuTop < 0)
-          ? "#visit"
-          : "#menu";
-    for (const link of navLinks) {
-      if (link.hash === id) {
-        if (!link.hasAttribute("aria-current"))
-          link.setAttribute("aria-current", "location");
-      } else link.removeAttribute("aria-current");
-    }
-  }
-  let catalog;
-  try {
-    const response = await fetch("/lumi/menu.json", { credentials: "omit" });
-    if (!response.ok) throw Error();
-    catalog = await response.json();
-  } catch {
-    results.innerHTML =
-      'Chưa tải được thực đơn. <button class="cta">Thử lại</button>';
-    results.querySelector("button").onclick = () => location.reload();
-    return;
-  }
-
-  const { items, shop } = catalog;
-  const address = shop.diaChi?.trim(),
-    hours = shop.gioMoCua?.trim(),
-    phone = shop.dienThoai?.trim();
-  const number = phone?.replace(/[^\d+]/g, "");
-  if (shop.tenQuan && shop.tenQuan !== "Lumi Coffee") {
-    $("#shopName").textContent = shop.tenQuan;
-    document.title = shop.tenQuan + " · Thực đơn";
-  }
-  $(".contact").innerHTML = [
-    hours &&
-      `<div>${menuIcon("clock")}<span>Giờ mở cửa · ${esc(hours)}</span></div>`,
-    address && `<div>${menuIcon("pin")}<span>${esc(address)}</span></div>`,
-    number && `<a href="tel:${number}">${esc(phone)}</a>`,
-    address &&
-      `<a class="cta" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer">${menuIcon("pin")}Chỉ đường</a>`,
-  ]
-    .filter(Boolean)
-    .join("");
-
-  const key = "lumi.favourites";
-  let liked = new Set();
-  try {
-    const ids = JSON.parse(localStorage.getItem(key) || "[]");
-    if (Array.isArray(ids))
-      liked = new Set(items.filter((p) => ids.includes(p.id)).map((p) => p.id));
-  } catch {}
-  let selected = -1,
-    favourites = false;
-  const icons = ["grid", "coffee", "fruit", "leaf", "pastry", "bowl"];
-  filters.innerHTML = ["Tất cả", ...groups]
-    .map((g, i) =>
-      i && !items.some((p) => p.group === i - 1)
-        ? ""
-        : `<button data-filter="${i - 1}">${menuIcon(icons[i])}${esc(g)}</button>`,
-    )
-    .join("");
-  saved.disabled = query.disabled = false;
-
-  function updateSaved() {
-    saved.querySelector("b").textContent = liked.size;
-    saved.setAttribute("aria-label", `Yêu thích, ${liked.size} món`);
-    saved.setAttribute("aria-pressed", favourites);
-  }
-  function toggle(p) {
-    if (liked.has(p.id)) liked.delete(p.id);
-    else liked.add(p.id);
-    try {
-      localStorage.setItem(key, JSON.stringify([...liked]));
-    } catch {}
-    updateSaved();
-  }
-  // Ưu tiên các món bán chạy và giới thiệu mỗi nhóm chính ở hàng đầu.
-  const picks = items.filter((p) => p.hit);
-  for (let i = 0; i < 4; i++) {
-    if (picks.some((p) => p.group === i)) continue;
-    const first = items.find((p) => p.group === i);
-    if (first) picks.push(first);
-  }
-  const ordered = [...picks, ...items.filter((p) => !picks.includes(p))];
-  function renderList() {
-    updateSaved();
-    for (const button of filters.querySelectorAll("button"))
-      button.setAttribute(
-        "aria-pressed",
-        Number(button.dataset.filter) === selected,
-      );
-    const term = norm(query.value.trim());
-    const visible = (selected === -1 ? ordered : items).filter(
-      (p) =>
-        (!favourites || liked.has(p.id)) &&
-        (selected === -1 || p.group === selected) &&
-        norm(p.name + " " + p.options).includes(term),
-    );
-    $("#menuHeading").textContent = favourites ? "Món yêu thích" : "Thực đơn";
-    results.textContent =
-      term || selected !== -1 || favourites
-        ? `${visible.length} món${favourites ? " đã lưu" : ""}`
-        : "";
-    if (favourites && visible.length)
-      results.insertAdjacentHTML(
-        "beforeend",
-        '<button class="resetFilter">Xem tất cả món</button>',
-      );
-    grid.innerHTML = visible
-      .map(
-        (p) => `<article class="product">
-      <button class="viewDish" data-dish="${esc(p.id)}" aria-haspopup="dialog">
-        <span class="thumb">
-          <img loading="lazy" width="448" height="380" alt="" src="${esc(photoUrl(p))}">
-          ${p.hit ? `<span class="best">${menuIcon("star")} Bán chạy</span>` : ""}
-        </span>
-        <span class="dishName">${esc(p.name)}</span>
-        <b>${money(p.price)}</b>
-      </button>
-      <button class="heart" data-like="${esc(p.id)}" aria-label="Yêu thích ${esc(p.name)}" aria-pressed="${liked.has(p.id)}">${menuIcon("heart")}</button>
-    </article>`,
-      )
-      .join("");
-    if (!visible.length) {
-      const message = !items.length
-        ? "Quán đang cập nhật thực đơn."
-        : favourites && !liked.size
-          ? "Chạm vào trái tim trên món bạn thích để lưu ở đây."
-          : "Không tìm thấy món phù hợp. Thử tên khác hoặc xem tất cả món.";
-      grid.innerHTML = `<div class="noMatch"><p>${message}</p>${items.length ? '<button class="cta resetFilter">Xem tất cả món</button>' : ""}</div>`;
-    }
-  }
-  function reset(onlySaved = false) {
-    favourites = onlySaved;
-    query.value = "";
-    selected = -1;
-    renderList();
-  }
-  saved.onclick = () => {
-    reset(!favourites);
-    if (location.hash !== "#menu") location.hash = "menu";
-    section.focus({ preventScroll: true });
-    section.scrollIntoView();
-  };
-  for (const link of document.querySelectorAll('a[href="#menu"]'))
-    link.onclick = () => reset();
-  query.oninput = renderList;
-  filters.onclick = (e) => {
-    const el = e.target.closest("[data-filter]");
-    if (!el) return;
-    selected = Number(el.dataset.filter);
-    renderList();
-  };
-  section.addEventListener("click", (e) => {
-    const el = e.target.closest("button");
-    if (!el) return;
-    if (el.classList.contains("resetFilter")) {
-      reset();
-      query.focus();
-      return;
-    }
-    const item = items.find(
-      (p) => p.id === (el.dataset.like || el.dataset.dish),
-    );
-    if (!item) return;
-    if (el.dataset.like) {
-      toggle(item);
-      if (favourites) {
-        const next =
-          el.closest("article").nextElementSibling?.querySelector(".heart") ||
-          el.closest("article").previousElementSibling?.querySelector(".heart");
-        const id = next?.dataset.like;
-        renderList();
-        const target = Array.from(grid.querySelectorAll(".heart")).find(
-          (b) => b.dataset.like === id,
-        );
-        (target || grid.querySelector("button") || query).focus();
-      } else el.setAttribute("aria-pressed", liked.has(item.id));
-    } else {
-      showDetails(
-        item,
-        items.filter((p) => item.group < 3 && p.group === 4),
-      );
-    }
-  });
-  renderList();
-  if (["#menu", "#visit"].includes(location.hash))
-    $(location.hash).scrollIntoView();
-  markSection();
-  addEventListener("hashchange", markSection);
-  addEventListener("scroll", markSection, { passive: true });
-  addEventListener("resize", markSection);
-}
-
-function showDetails(item, toppings) {
-  const options = item.options ? item.options.split(",") : [];
-  const variants = options
-    .map(
-      (v, i) => `<label>
-    <input type="radio" name="variant" value="${i}" ${i ? "" : "checked"}>
-    <span>${esc(optionName(v))}</span><b>${money(optionPrice(item, v))}</b>
-  </label>`,
-    )
-    .join("");
-  const extras = toppings
-    .map(
-      (t, i) => `<label>
-    <input type="checkbox" name="topping" value="${i}">
-    <span>${esc(t.name)}</span><b>+${money(t.price)}</b>
-  </label>`,
-    )
-    .join("");
-  dlg.innerHTML = `<button id="dismiss" aria-label="Đóng chi tiết" autofocus>${menuIcon("close")}</button>
-    <div class="detailPhoto"><img src="${esc(photoUrl(item))}" alt=""></div>
-    <div class="detailInfo">
-      <p>${esc(groups[item.group])}</p><h2 id="dishName">${esc(item.name)}</h2>
-      ${variants ? `<fieldset><legend>Lựa chọn</legend>${variants}</fieldset>` : ""}
-      ${extras ? `<fieldset><legend>Thêm topping</legend>${extras}</fieldset>` : ""}
-      <div class="estimate">Giá tạm tính <output aria-live="polite"></output></div>
-      <p>Gọi món và thanh toán tại quầy.</p>
-      <button class="backList">Quay lại thực đơn</button>
-    </div>`;
-  function updatePrice() {
-    const option =
-      options[dlg.querySelector("[name=variant]:checked")?.value] || "";
-    let price = optionPrice(item, option);
-    for (const extra of dlg.querySelectorAll("[name=topping]:checked"))
-      price += toppings[extra.value].price;
-    dlg.querySelector("output").textContent = money(price);
-  }
-  dlg.onchange = updatePrice;
-  updatePrice();
-  $("#dismiss").onclick = $(".backList").onclick = () => dlg.close();
-  dlg.showModal();
-  dlg.scrollTop = 0;
-}
+start();

@@ -5,32 +5,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
-import { get } from "node:http";
-
-// Giả lập kết nối Wi-Fi trên loopback thứ hai, kể cả khi máy cài proxy.
-function menuRequest(path, options = {}) {
-  return new Promise((resolve, reject) => {
-    get(
-      "http://127.0.0.2:37241" + path,
-      { ...options, agent: false },
-      (res) => {
-        resolve(
-          new Response(res, { status: res.statusCode, headers: res.headers }),
-        );
-      },
-    ).on("error", reject);
-  });
-}
-
 test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doanh thu", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lumi-test-"));
   const proc = spawn(process.execPath, ["server.mjs"], {
-    env: {
-      ...process.env,
-      LUMI_PORT: "37241",
-      LUMI_DATA_DIR: dir,
-      LUMI_MENU_IP: "127.0.0.2",
-    },
+    env: { ...process.env, LUMI_PORT: "37241", LUMI_DATA_DIR: dir },
   });
   try {
     const [startup] = await once(proc.stdout, "data");
@@ -51,31 +29,6 @@ test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doan
     for (const path of ["/display", "/catalog", "/catalog.json"]) {
       assert.equal((await fetch(origin + path)).status, 404);
     }
-    const page = await fetch(origin + "/lumi");
-    assert.match(await page.text(), /body class="cafe"/);
-    assert.equal(
-      page.headers.get("content-security-policy"),
-      pos.headers.get("content-security-policy"),
-    );
-    assert.match(await (await menuRequest("/")).text(), /body class="cafe"/);
-    const readMenu = async () => (await menuRequest("/lumi/menu.json")).json();
-    const catalog = await readMenu();
-    assert.deepEqual(Object.keys(catalog).sort(), ["items", "shop"]);
-    assert.deepEqual(Object.keys(catalog.shop).sort(), [
-      "diaChi",
-      "dienThoai",
-      "gioMoCua",
-      "tenQuan",
-    ]);
-    assert.equal(catalog.items.length, 33);
-    assert.equal(
-      (await menuRequest("/assets/lumi-hero.webp")).headers.get("content-type"),
-      "image/webp",
-    );
-    assert.equal(
-      (await menuRequest("/api/login", { method: "POST" })).status,
-      405,
-    );
     for (const subset of ["latin", "vietnamese"]) {
       for (const weight of [400, 600]) {
         const font = await fetch(
@@ -102,16 +55,6 @@ test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doan
     cookie = res.headers.get("set-cookie").split(";")[0];
     const readState = async () => (await call("state")).json();
     const state = await readState();
-    for (const path of ["state", "history", "bank", "pay"]) {
-      assert.equal(
-        (await menuRequest("/api/" + path, { headers: { cookie } })).status,
-        404,
-      );
-    }
-    assert.deepEqual(
-      catalog.items,
-      state.menu.map(({ active, ...item }) => item),
-    );
     assert.equal(state.menu.length, 33);
     assert.ok(!("guest" in state));
     const order = {
@@ -136,19 +79,13 @@ test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doan
       assert.equal((await call("show", { ...order, table })).status, 200);
     const preview = await call("show", order);
     assert.equal((await preview.json()).total, 76000);
-    const bank = {
-      bank: "Demo",
-      owner: "TEST",
-      account: "001122",
-      bin: "970403",
-    };
+    const bank = { bank: "Demo", owner: "TEST", account: "001122", bin: "970403" };
     assert.equal((await call("bank", bank)).status, 200);
     const transfer = await call("show", {
       ...order,
       method: "Chuyển khoản",
     });
     assert.ok((await transfer.json()).qr.length > 0);
-    assert.deepEqual(await readMenu(), catalog);
     assert.equal((await (await call("history")).json()).length, 0);
     assert.equal((await call("pay", order)).status, 200);
     assert.equal(
@@ -184,20 +121,9 @@ test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doan
       200,
     );
     const first = state.menu[0];
-    const image =
-      "data:image/webp;base64," +
-      readFileSync("public/assets/4.webp").toString("base64");
-    await call("edit", { ...first, price: 25000, image });
-    const visible = (await readMenu()).items.find((p) => p.id === first.id);
-    assert.equal(visible.price, 25000);
-    const upload = "/assets/" + visible.photo;
-    assert.equal((await menuRequest(upload)).status, 200);
     assert.equal((await call("edit", { ...first, active: false })).status, 200);
     const edited = (await readState()).menu.find((p) => p.id === first.id);
     assert.equal(edited.active, false);
-    assert.ok(!(await readMenu()).items.some((p) => p.id === first.id));
-    assert.equal((await menuRequest(upload)).status, 404);
-    assert.equal((await fetch(origin + upload)).status, 200);
     await call("logout", {});
     assert.equal((await call("history")).status, 401);
   } finally {
@@ -217,15 +143,13 @@ test("Quầy không có nút hay cửa sổ chia sẻ và dùng đúng chữ ti�
   assert.match(js, /Đơn tại quầy/);
 });
 test("HTML và JS không chứa CSS, script hoặc trình xử lý nội tuyến", () => {
+  const html = readFileSync("public/index.html", "utf8");
   const js = readFileSync("public/app.js", "utf8");
-  for (const file of ["index.html", "lumi.html"]) {
-    const html = readFileSync("public/" + file, "utf8");
-    assert.match(html, /<script src="\/app.js"><\/script>/);
-    assert.doesNotMatch(
-      html.replace('<script src="/app.js"></script>', "") + js,
-      /<(?:script|style)\b|\sstyle\s*=|\son(?:click|load|error|submit)\s*=/i,
-    );
-  }
+  assert.match(html, /<script src="\/app.js"><\/script>/);
+  assert.doesNotMatch(
+    html.replace('<script src="/app.js"></script>', "") + js,
+    /<(?:script|style)\b|\sstyle\s*=|\son(?:click|load|error|submit)\s*=/i,
+  );
 });
 test("Đủ bộ ảnh WebP và logo PNG", () => {
   for (let id = 1; id <= 34; id++) {
