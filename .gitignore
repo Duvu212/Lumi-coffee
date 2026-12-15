@@ -3,3 +3,4 @@ node_modules/
 *.pfx
 *.pem
 .env*
+*.sqlite*

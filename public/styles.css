@@ -945,3 +945,46 @@ dialog:has(#receipt) {
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
     U+2215, U+FEFF, U+FFFD;
 }
+
+#draftStatus:not(:empty) {
+  font-size: 13px;
+  margin: 0 0 3px;
+  overflow-wrap: anywhere;
+}
+#draftStatus button {
+  padding: 5px 8px;
+  text-decoration: underline;
+}
+dialog:has(.shopFields) {
+  width: 680px;
+}
+.shopFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+}
+.shopFields label {
+  margin: 6px 0;
+}
+.shopFields + small,
+#backupStatus {
+  margin-top: 8px;
+  color: #486058;
+  overflow-wrap: anywhere;
+}
+.localData {
+  border-top: 1px solid #ced5cc;
+  padding: 12px 0;
+}
+dialog form [role="alert"]:not(:empty) {
+  margin-top: 10px;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+@media screen and (max-width: 650px) {
+  .shopFields {
+    grid-template-columns: 1fr;
+  }
+}

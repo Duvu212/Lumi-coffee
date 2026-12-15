@@ -46,18 +46,27 @@ let menu,
   editing = false,
   ref;
 async function api(path, values) {
-  const r = await fetch(
-    "/api/" + path,
-    values
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(values),
-        }
-      : {},
-  );
-  const result = await r.json();
-  if (!r.ok) throw Error(result.error);
+  let r, result;
+  try {
+    r = await fetch(
+      "/api/" + path,
+      values
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(values),
+          }
+        : {},
+    );
+    result = await r.json();
+  } catch {
+    throw Error(
+      path === "pay"
+        ? "Chưa xác minh được kết quả thanh toán. Khi có kết nối, tải lại quầy và kiểm tra Đơn hàng trước khi thu tiếp."
+        : "Không kết nối được với máy chủ Lumi. Kiểm tra cửa sổ chạy quầy.",
+    );
+  }
+  if (!r.ok) throw Object.assign(Error(result.error), { status: r.status });
   return result;
 }
 window.onunhandledrejection = (e) => alert(e.reason.message);
@@ -67,11 +76,26 @@ function modal(html) {
 }
 function form(html, save, fn) {
   modal(
-    "<form>" + html + '<button class="primary">' + save + "</button></form>",
+    "<form>" +
+      html +
+      '<div class="red" role="alert"></div><button class="primary">' +
+      save +
+      "</button></form>",
   );
   $("form").onsubmit = async (e) => {
     e.preventDefault();
-    await fn(data(e.target));
+    const submit = e.target.querySelector(".primary");
+    const error = e.target.querySelector('[role="alert"]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    error.textContent = "";
+    try {
+      await fn(data(e.target));
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      submit.disabled = false;
+    }
   };
 }
 function field(label, key, v = "", attrs = "required") {
@@ -160,6 +184,15 @@ async function start() {
   tableCount = s.soBan;
   menu = s.menu;
   bank = s.bank;
+  version = s.version;
+  if (s.draft) {
+    cart = s.draft.lines;
+    ref = s.draft.ref;
+    mode = s.draft.mode;
+    table = s.draft.table || "";
+    startedAt = s.draft.startedAt;
+    restored = true;
+  }
   render();
 }
 function render() {
@@ -170,6 +203,7 @@ function render() {
     btn("manage", "Thực đơn", editing ? "on" : "") +
     btn("history", "Doanh thu") +
     btn("settings", "Ngân hàng") +
+    btn("shop", "Cài đặt") +
     "<span></span>" +
     btn("out", "Đăng xuất");
   main.innerHTML =
@@ -215,18 +249,108 @@ function cards() {
       )
       .join("") || "Chưa có món phù hợp.";
 }
+// Một quầy có một đơn nháp. Các lần lưu nối tiếp nhau để thao tác gõ nhanh
+// không thể ghi đè thay đổi mới hơn bằng một phản hồi cũ.
+let version,
+  saveError,
+  dirty = false,
+  pendingWrite = Promise.resolve(),
+  restored = false;
+function saveStatus() {
+  const el = $("#draftStatus");
+  if (!el) return;
+  el.classList.toggle("red", !!saveError);
+  if (saveError) {
+    const reload = saveError.status === 409 || saveError.status === 401;
+    el.innerHTML =
+      "Chưa lưu. " +
+      esc(saveError.message) +
+      (reload ? btn("getLatest", "Tải lại quầy") : btn("retry", "Thử lưu lại"));
+  } else if (
+    cart.length &&
+    mode === "Tại quán" &&
+    table &&
+    !validTable(table)
+  ) {
+    el.classList.add("red");
+    el.textContent = "Thẻ chưa lưu. Nhập số từ 1 đến " + tableCount + ".";
+  } else {
+    el.textContent = dirty
+      ? "Đang lưu…"
+      : !cart.length
+        ? ""
+        : restored
+          ? "Đã khôi phục đơn nháp"
+          : "Đã lưu đơn nháp";
+  }
+}
+function saveBasket() {
+  restored = false;
+  if (cart.length) {
+    ref ??=
+      "LUMI" +
+      crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
+  } else {
+    ref = null;
+    startedAt = undefined;
+  }
+  const draft = cart.length
+    ? {
+        ref,
+        mode,
+        table: mode === "Tại quán" && validTable(table) ? table : null,
+        total: sum(),
+        lines: cart.map(({ id, variant, extras, note, qty }) => ({
+          id,
+          variant,
+          extras,
+          note,
+          qty,
+        })),
+      }
+    : null;
+  dirty = true;
+  saveError = null;
+  saveStatus();
+  const task = pendingWrite.then(async () => {
+    try {
+      const saved = await api("draft", { version, draft });
+      version = saved.version;
+      if (task === pendingWrite) dirty = false;
+    } catch (err) {
+      if (task === pendingWrite) saveError = err;
+    }
+    if (task === pendingWrite) saveStatus();
+  });
+  pendingWrite = task;
+}
+async function savedBasket() {
+  await pendingWrite;
+  if (dirty) {
+    if (saveError) alert("Đơn chưa lưu. " + saveError.message);
+    return false;
+  }
+  return true;
+}
+window.addEventListener("beforeunload", (event) => {
+  if (dirty) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+function validTable(v) {
+  return /^[0-9]{1,3}$/.test(v) && +v > 0 && +v <= tableCount;
+}
+
 function tableFields(current, prefix = "") {
   return `<label class="tableFields">Số thẻ bàn · 1–${tableCount}
- <input id="${prefix}customTable" name="customTable" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" autocomplete="off" required placeholder="Nhập số trên thẻ" value="${esc(current)}"></label>`;
+ <input id="${prefix}customTable" name="customTable" inputmode="numeric" maxlength="${Math.max(2, String(tableCount).length)}" pattern="[0-9]{1,3}" autocomplete="off" required placeholder="Nhập số trên thẻ" value="${esc(current)}"></label>`;
 }
 function bindTable(change, prefix = "") {
   const entry = $("#" + prefix + "customTable");
   entry.oninput = () => {
     entry.setCustomValidity(
-      !entry.value ||
-        (/^[0-9]{1,2}$/.test(entry.value) &&
-          +entry.value > 0 &&
-          +entry.value <= tableCount)
+      !entry.value || validTable(entry.value)
         ? ""
         : "Nhập số thẻ từ 1 đến " + tableCount,
     );
@@ -237,7 +361,7 @@ function basket() {
   $("aside").innerHTML =
     '<div class="row"><h2>Đơn tại quầy</h2>' +
     btn("reset", "Xóa đơn") +
-    "</div><nav>" +
+    '</div><small id="draftStatus" role="status"></small><nav>' +
     ["Tại quán", "Mang đi"]
       .map((m) => btn("mode:" + m, m, m === mode ? "on" : ""))
       .join("") +
@@ -255,6 +379,7 @@ function basket() {
           btn("minus:" + i, "−") +
           l.qty +
           btn("plus:" + i, "+") +
+          btn("line:" + i, "Sửa") +
           "<span></span>" +
           money(l.qty * l.price) +
           "</div></div>",
@@ -265,9 +390,15 @@ function basket() {
     money(sum()) +
     "</h2></div>" +
     btn("checkout", "Thanh toán　→", "primary");
-  if ($("#customTable")) bindTable((v) => (table = v));
+  saveStatus();
+  if ($("#customTable"))
+    bindTable((v) => {
+      table = v;
+      if (cart.length) saveBasket();
+    });
 }
-function choose(p) {
+function choose(p, index) {
+  const existing = cart[index];
   const opts = p.options.split(",");
   const extras = menu.filter((t) => t.group === 4 && t.active && p.group < 3);
   modal(
@@ -283,7 +414,7 @@ function choose(p) {
                 '<label><input type=radio name=variant value="' +
                 i +
                 '" ' +
-                (!i ? "checked" : "") +
+                (i === (existing?.variant ?? 0) ? "checked" : "") +
                 ">" +
                 esc(v) +
                 "</label>",
@@ -296,7 +427,9 @@ function choose(p) {
           (t) =>
             '<label><input type=checkbox name="' +
             t.id +
-            '">' +
+            '"' +
+            (existing?.extras.includes(t.id) ? " checked" : "") +
+            ">" +
             esc(t.name) +
             "　+" +
             money(t.price) +
@@ -306,10 +439,15 @@ function choose(p) {
       field(
         "Ghi chú pha chế",
         "note",
-        "",
+        existing?.note ?? "",
         'maxlength=100 placeholder="Ít đá, ít đường…"',
       ) +
-      field("Số lượng", "qty", 1, "type=number min=1 max=99 required") +
+      field(
+        "Số lượng",
+        "qty",
+        existing?.qty ?? 1,
+        "type=number min=1 max=99 required",
+      ) +
       '<button class="primary"></button></form>',
   );
   const f = $("form");
@@ -336,13 +474,19 @@ function choose(p) {
   }
   f.oninput = () => {
     const l = line();
-    $("form button").textContent = "Thêm vào đơn　" + money(l.qty * l.price);
+    $("form button").textContent =
+      (existing ? "Lưu thay đổi　" : "Thêm vào đơn　") + money(l.qty * l.price);
   };
   f.oninput();
   f.onsubmit = (e) => {
     e.preventDefault();
     if (!cart.length) startedAt = Date.now();
-    cart.push(line());
+    if (existing) cart[index] = line();
+    else {
+      if (cart.length >= 100) return alert("Mỗi đơn tối đa 100 dòng món.");
+      cart.push(line());
+    }
+    saveBasket();
     dlg.close();
     basket();
   };
@@ -458,31 +602,39 @@ function draw(o) {
     }),
   );
 }
-let seq = 0;
+let seq = 0,
+  paying = false;
 dlg.oncancel = (e) => {
   e.preventDefault();
   closeBox();
 };
 function closeBox() {
+  if (paying) return;
   seq++;
   dlg.close();
 }
 async function checkout(method) {
-  if (
-    mode === "Tại quán" &&
-    (!/^[0-9]{1,2}$/.test(table) || +table < 1 || +table > tableCount)
-  ) {
+  if (paying) return;
+  if (mode === "Tại quán" && !validTable(table)) {
     $("#customTable").focus();
     return alert(
       "Nhập số thẻ từ 1 đến " + tableCount + " trước khi thanh toán.",
     );
   }
   const id = ++seq;
-  ref ??=
-    "LUMI" + crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
-  const b = { lines: cart, total: sum(), ref, method, mode, table, startedAt };
+  if (!(await savedBasket()) || id !== seq) return;
+  const b = {
+    lines: cart,
+    total: sum(),
+    ref,
+    method,
+    mode,
+    table,
+    startedAt,
+    version,
+  };
   const o = await api("show", b);
-  if (id !== seq) return;
+  if (id !== seq || dirty || paying || b.version !== version) return;
   modal(
     "<h2>" +
       seat(o) +
@@ -509,10 +661,18 @@ async function checkout(method) {
     cash.oninput();
   }
   $("[data-a=confirm]").onclick = async (e) => {
+    if (paying) return;
     const el = e.currentTarget;
-    el.disabled = true;
+    seq++;
+    paying = true;
+    dlg
+      .querySelectorAll("button,input")
+      .forEach((control) => (control.disabled = true));
     try {
       const sale = await api("pay", { ...b, cash: cash ? +cash.value : null });
+      version = sale.version;
+      restored = false;
+      startedAt = undefined;
       cart = [];
       table = "";
       ref = null;
@@ -520,29 +680,29 @@ async function checkout(method) {
       basket();
       receipt(sale);
     } finally {
-      el.disabled = false;
+      paying = false;
+      if (el.isConnected)
+        dlg
+          .querySelectorAll("button,input")
+          .forEach((control) => (control.disabled = false));
     }
   };
 }
-const date = (t) => new Date(t).toLocaleString("vi-VN");
+const timeZone = "Asia/Ho_Chi_Minh";
+const date = (t) => new Date(t).toLocaleString("vi-VN", { timeZone });
+const billDate = new Intl.DateTimeFormat("en-GB", {
+  timeZone,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 function receipt(o) {
   const c = receiptConfig;
   const line = (v) => (v ? "<div>" + esc(v) + "</div>" : "");
-  const pad = (n) => String(n).padStart(2, "0");
-  function stamp(ms) {
-    const d = new Date(ms);
-    return (
-      pad(d.getDate()) +
-      "/" +
-      pad(d.getMonth() + 1) +
-      "/" +
-      d.getFullYear() +
-      " " +
-      pad(d.getHours()) +
-      ":" +
-      pad(d.getMinutes())
-    );
-  }
+  const stamp = (ms) => billDate.format(ms).replace(",", "");
   const paid = stamp(o.created),
     day = paid.slice(0, 10);
   const number = (n) => n.toLocaleString("vi-VN");
@@ -591,22 +751,35 @@ function receipt(o) {
   );
 }
 async function historyList() {
-  const list = await api("history");
-  modal('<h2>Doanh thu</h2><input type=date><div id="sales"></div>');
-  const inp = $("dialog input");
-  const day = (t) => new Date(t).toLocaleDateString("sv-SE");
-  inp.value = day(Date.now());
-  inp.onchange = () => {
-    const rows = list.filter(
-      (o) => day(o.created) === inp.value && o.stage !== 4,
-    );
-    $("#sales").innerHTML =
+  modal(
+    '<h2>Doanh thu</h2><label>Ngày bán<input type="date"></label><div id="sales" aria-live="polite"></div>',
+  );
+  const inp = $("dialog input"),
+    sales = $("#sales");
+  inp.value = new Date().toLocaleDateString("sv-SE", {
+    timeZone,
+  });
+  inp.onchange = async () => {
+    if (!inp.value) {
+      sales.textContent = "Chọn ngày bán.";
+      return;
+    }
+    sales.textContent = "Đang tải…";
+    const report = await api("revenue?day=" + encodeURIComponent(inp.value));
+    if (report.day !== inp.value) return;
+    sales.innerHTML =
       "<h2>" +
-      money(rows.reduce((a, o) => a + o.total, 0)) +
+      money(report.total) +
       " · " +
-      rows.length +
+      report.count +
       " đơn</h2>" +
-      rows
+      '<div class="row">Tiền mặt<b>' +
+      money(report.cash) +
+      "</b></div>" +
+      '<div class="row">Chuyển khoản<b>' +
+      money(report.transfer) +
+      "</b></div>" +
+      (report.orders
         .map((o) =>
           btn(
             "bill",
@@ -623,12 +796,97 @@ async function historyList() {
             "line",
           ),
         )
-        .join("");
-    document
+        .join("") || "<p>Chưa có đơn đã thu trong ngày.</p>");
+    sales
       .querySelectorAll("[data-a=bill]")
-      .forEach((el, i) => (el.onclick = () => receipt(rows[i])));
+      .forEach((el, i) => (el.onclick = () => receipt(report.orders[i])));
   };
-  inp.onchange();
+  await inp.onchange();
+}
+function shopForm() {
+  const c = receiptConfig;
+  form(
+    '<h2>Cài đặt quầy</h2><div class="shopFields">' +
+      field("Tên quán", "tenQuan", c.tenQuan, "required maxlength=80") +
+      field(
+        "Số thẻ bàn tối đa",
+        "soBan",
+        tableCount,
+        "type=number min=1 max=999 required",
+      ) +
+      field("Địa chỉ", "diaChi", c.diaChi, "maxlength=180") +
+      field("Điện thoại", "dienThoai", c.dienThoai, "type=tel maxlength=30") +
+      field("Wi-Fi cho khách", "tenWifi", c.tenWifi, "maxlength=64") +
+      field(
+        "Mật khẩu Wi-Fi",
+        "matKhauWifi",
+        c.matKhauWifi,
+        "maxlength=128 autocomplete=off",
+      ) +
+      field("Lời cảm ơn", "loiCamOn", c.loiCamOn, "maxlength=180") +
+      field("Dòng cuối hóa đơn", "dongThem", c.dongThem, "maxlength=180") +
+      "</div><small>Để trống mật khẩu để ẩn Wi-Fi trên hóa đơn. Thông tin mới áp dụng cả khi in lại.</small>",
+    "Lưu cài đặt",
+    async ({ soBan, ...hoaDon }) => {
+      const saved = await api("shop", { soBan: Number(soBan), hoaDon });
+      receiptConfig = saved.hoaDon;
+      tableCount = saved.soBan;
+      if (!editing) basket();
+      dlg.close();
+    },
+  );
+  dlg.insertAdjacentHTML(
+    "beforeend",
+    '<div class="localData"><div class="row"><h3>Dữ liệu quầy</h3>' +
+      btn("backup", "Sao lưu dữ liệu", "move") +
+      '</div><small id="backupStatus" role="status">Bản sao lưu vào thư mục data/backups trên máy thu ngân. Chỉ bao gồm dữ liệu đã lưu.</small></div>' +
+      btn("password", "Đổi mật khẩu đăng nhập"),
+  );
+}
+async function backupData(button) {
+  const status = $("#backupStatus");
+  if (!(await savedBasket())) return;
+  button.disabled = true;
+  status.textContent = "Đang sao lưu…";
+  try {
+    const { file } = await api("backup", {});
+    status.textContent =
+      "Đã sao lưu vào data/" + file + ". Hãy giữ tệp này ở nơi riêng tư.";
+  } catch (err) {
+    status.textContent = "Chưa sao lưu được. " + err.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+function passwordForm() {
+  form(
+    "<h2>Đổi mật khẩu đăng nhập</h2>" +
+      field(
+        "Mật khẩu Lumi hiện tại",
+        "current",
+        "",
+        "type=password required maxlength=128 autocomplete=current-password",
+      ) +
+      field(
+        "Mật khẩu mới (ít nhất 10 ký tự)",
+        "password",
+        "",
+        "type=password required minlength=10 maxlength=128 autocomplete=new-password",
+      ) +
+      field(
+        "Nhập lại mật khẩu mới",
+        "again",
+        "",
+        "type=password required minlength=10 maxlength=128 autocomplete=new-password",
+      ) +
+      "<small>Các phiên đăng nhập khác sẽ bị đăng xuất.</small>",
+    "Đổi mật khẩu",
+    async ({ current, password, again }) => {
+      if (password !== again) throw Error("Hai mật khẩu mới chưa khớp.");
+      await api("password", { current, password });
+      modal("<h2>Đã đổi mật khẩu</h2>" + btn("close", "Xong", "primary"));
+    },
+  );
 }
 document.onclick = async (e) => {
   const action = e.target.closest("[data-a]")?.dataset.a;
@@ -656,16 +914,38 @@ document.onclick = async (e) => {
     case "p":
       (editing ? edit : choose)(menu.find((p) => p.id === k));
       break;
+    case "line":
+      choose(
+        menu.find((p) => p.id === cart[k].id),
+        +k,
+      );
+      break;
+    case "retry":
+      saveBasket();
+      break;
+    case "getLatest":
+      if (
+        confirm("Bỏ các thay đổi chưa lưu trên cửa sổ này và tải lại quầy?")
+      ) {
+        dirty = false;
+        location.reload();
+      }
+      break;
     case "mode":
       mode = k;
+      if (mode === "Mang đi") table = "";
+      if (cart.length) saveBasket();
       basket();
       break;
     case "plus":
-      if (cart[k].qty < 99) cart[k].qty++;
+      if (cart[k].qty >= 99) return;
+      cart[k].qty++;
+      saveBasket();
       basket();
       break;
     case "minus":
       if (!--cart[k].qty) cart.splice(k, 1);
+      saveBasket();
       basket();
       break;
     case "reset":
@@ -673,6 +953,7 @@ document.onclick = async (e) => {
         cart = [];
         table = "";
         ref = null;
+        saveBasket();
         basket();
       }
       break;
@@ -691,6 +972,15 @@ document.onclick = async (e) => {
     case "history":
       historyList();
       break;
+    case "shop":
+      if (await savedBasket()) shopForm();
+      break;
+    case "backup":
+      await backupData(e.target.closest("button"));
+      break;
+    case "password":
+      passwordForm();
+      break;
     case "settings":
       form(
         "<h2>Tài khoản nhận tiền</h2>" +
@@ -708,7 +998,10 @@ document.onclick = async (e) => {
       );
       break;
     case "out":
-      if (!cart.length || confirm("Bỏ đơn chưa thu và đăng xuất?")) {
+      if (
+        (await savedBasket()) &&
+        (!cart.length || confirm("Đơn nháp đã được lưu. Đăng xuất khỏi quầy?"))
+      ) {
         await api("logout", {});
         location.reload();
       }

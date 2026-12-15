@@ -6,10 +6,32 @@
 2. Mở thư mục Lumi-Coffee-3.5. Cài Node.js 24 trở lên từ https://nodejs.org/ nếu chưa có. Chạy Start-Lumi.cmd hoặc mở thư mục Lumi bằng VS Code, chọn Terminal → New Terminal rồi chạy npm start. Không cần npm install.
 3. Mở http://127.0.0.1:3400 bằng Chrome hoặc Edge. Lần đầu tạo một Admin bằng địa chỉ Gmail và mật khẩu riêng tối thiểu 10 ký tự. Gmail là tên tài khoản nội bộ, chưa có xác minh Google hoặc khôi phục qua email. Không dùng mật khẩu Gmail. Giữ cửa sổ máy chủ mở trong ca bán hàng.
 4. Dùng Thực đơn để sửa giá gợi ý trước khi bán, thay ảnh minh họa hoặc bỏ chọn Đang bán để ẩn món. Latte và Cappuccino bật sẵn. Các lựa chọn ngăn bằng dấu phẩy, ví dụ Dĩa vừa,Dĩa lớn +15000. Các lựa chọn không ghi phụ thu dùng giá gốc. Topping là một nhóm riêng có thể chỉnh giá.
-5. Chọn món, vị, topping, ghi chú và số lượng. Chọn Tại quán hoặc Mang đi → Thanh toán. Đóng hộp thanh toán để sửa. Đơn chưa thu chỉ ở bộ nhớ trang, tải lại sẽ mất. Dùng một cửa sổ thu ngân.
+5. Chọn món, vị, topping, ghi chú và số lượng. Chọn Tại quán hoặc Mang đi → Thanh toán. Đóng hộp thanh toán để sửa. Quầy tự lưu một đơn nháp chung vào SQLite từ khi thêm món đầu tiên. Chờ dòng **Đã lưu đơn nháp** trước khi đóng trang.
 6. Tiền mặt mặc định bằng tổng đơn. Nhập tiền thực nhận để tính tiền thừa. Với chuyển khoản, vào Ngân hàng trước, nhập tên ngân hàng, mã BIN NAPAS 6 số do ngân hàng cung cấp, số tài khoản và tên chủ tài khoản. QR tạo cục bộ từ BIN và số tài khoản. Tên hiển thị do bạn nhập. Quét thử, đối chiếu người nhận và số tiền trên ứng dụng ngân hàng trước khi sử dụng. Việc ẩn QR không vô hiệu hóa ảnh QR đã lưu.
 7. Chỉ xác nhận sau khi đã thu tiền hoặc kiểm tra báo có. Không tự đồng bộ ngân hàng. Nút xác nhận ghi doanh thu ngay. Có thể hủy đơn trong Đơn hàng, cần tự hoàn tiền nếu đã thu. Vào Doanh thu → chọn ngày → chọn đơn để in lại. Máy in nhiệt chọn khổ 80 mm, tắt đầu và chân trang trình duyệt, thử tỷ lệ 100%. Phiếu bán hàng nội bộ, chưa tích hợp hóa đơn điện tử.
-8. Đăng xuất cuối ca. Dừng máy chủ trước khi sao lưu cả thư mục data sang vị trí riêng tư. Dữ liệu SQLite lưu tại máy, không mã hóa riêng. Giới hạn quyền truy cập Windows và không gửi thư mục data cho người khác.
+8. Chọn **Cài đặt → Sao lưu dữ liệu**, chép bản sao sang nơi riêng tư rồi đăng xuất cuối ca. Dữ liệu SQLite lưu tại máy, không mã hóa riêng. Giới hạn quyền truy cập Windows và không gửi thư mục data cho người khác.
+
+## Lưu dữ liệu tại quầy
+
+Máy chủ Node.js 24 dùng SQLite tích hợp sẵn. Mặc định cơ sở dữ liệu nằm trong `data/lumi.sqlite` cạnh `server.mjs`. Hãy cập nhật Git trong đúng thư mục đang dùng. Tệp dữ liệu không đi theo mã nguồn GitHub. Với quầy cũ, dừng máy chủ rồi sao chép nguyên thư mục `data` ra ngoài dự án trước khi cập nhật. Nếu thấy màn hình tạo Admin dù đã có tài khoản, kiểm tra lại thư mục dự án và biến `LUMI_DATA_DIR` trước khi tạo mới.
+
+- **Bán hàng** tự lưu món, số lượng, lựa chọn, topping, ghi chú, số thẻ hợp lệ và hình thức phục vụ. Nhấn **Sửa** ở từng dòng để đổi món đã chọn. Phần đang gõ trong hộp chọn món hoặc ô tiền khách đưa chưa được lưu. Mở lại trang hoặc đăng nhập lại để tiếp tục đơn nháp.
+- **Xóa đơn** chỉ xóa bản nháp. Đơn chưa thu chưa giữ thẻ và chưa tính doanh thu. Xác nhận thu tiền sẽ ghi một hóa đơn và xóa nháp trong cùng giao dịch. Quầy kiểm tra lại giá và thẻ trước khi ghi.
+- **Chưa lưu** báo lỗi lưu. Kiểm tra máy chủ rồi chọn **Thử lưu lại**. Nếu có hai cửa sổ cùng sửa, giữ cửa sổ có dữ liệu mới nhất. Chọn **Tải lại quầy** ở cửa sổ cũ sẽ bỏ thay đổi chưa lưu tại đó. Nên dùng một cửa sổ thu ngân.
+- **Doanh thu** tính theo ngày ở Việt Nam, tách số tiền mặt và chuyển khoản. Đơn hủy không tính doanh thu. Khi mất kết nối đúng lúc thanh toán, mở lại **Đơn hàng** để kiểm tra trước khi thu tiếp.
+- **Cài đặt** cho phép sửa tên quán, địa chỉ, điện thoại, giới hạn thẻ, Wi-Fi và nội dung chân hóa đơn. Nhấn **Lưu cài đặt** để áp dụng ngay và lưu vào SQLite. Cấu hình này được ưu tiên hơn tệp `hoa-don.mjs`, kể cả khi in lại. Không cần ghi mật khẩu Wi-Fi thật vào mã nguồn.
+- **Cài đặt → Đổi mật khẩu đăng nhập** yêu cầu mật khẩu Lumi hiện tại. Phiên đăng nhập có thời hạn 12 giờ, kể cả khi khởi động lại máy chủ. Đổi mật khẩu sẽ đăng xuất các phiên khác.
+
+### Sao lưu và phục hồi
+
+**Cài đặt → Sao lưu dữ liệu** tạo một tệp SQLite độc lập trong `data/backups` ngay cả khi đang chạy quầy. Nếu đặt `LUMI_DATA_DIR` thì dùng thư mục `backups` trong đường dẫn đó. Bản sao gồm tài khoản, cài đặt, ngân hàng, thực đơn và ảnh tải lên, đơn nháp và các hóa đơn. Bản sao đã bỏ phiên đăng nhập, vẫn chứa dữ liệu riêng tư và không được mã hóa. Giữ một bản ở thiết bị khác do bạn kiểm soát.
+
+Các bước dưới đây dùng đường dẫn mặc định của quầy.
+
+1. Dừng quầy bằng Ctrl+C. Sao chép tệp sao lưu ra ngoài thư mục `data`.
+2. Đổi tên cả thư mục `data` hiện tại thành một tên lưu trữ riêng. Giữ nguyên các tệp đi kèm để có thể quay lại.
+3. Tạo thư mục `data` mới, chép bản sao vào đó và đặt tên đúng là `lumi.sqlite`. Không trộn các tệp WAL của bản cũ vào thư mục mới.
+4. Chạy `npm start`, đăng nhập bằng tài khoản tại thời điểm sao lưu rồi đối chiếu đơn gần nhất, doanh thu và ngân hàng trước khi tiếp tục bán. Các giao dịch sau thời điểm sao lưu chỉ có trong dữ liệu cũ.
 
 ## Phạm vi
 
@@ -22,9 +44,9 @@ Mã QR sử dụng QRCode của Kazuhiko Arase (MIT) trong qrcode-terminal. Xem 
 Tại quán → nhập số thẻ trước khi thanh toán. Mang đi bỏ qua số bàn. Sau khi xác nhận thu tiền, mở Đơn hàng, tìm theo mã hoặc nhập Thẻ 5. Đơn mới đi từ Chờ làm → Đang làm → Đã chuẩn bị → Đã giao. Nhấn nút mũi tên lùi nếu bấm nhầm. Cần xử lý gồm ba trạng thái đầu. Hóa đơn mở phiếu để in lại.
 Hủy đơn cần lý do và xác nhận, không thể hoàn tác. Đơn được loại khỏi doanh thu ngày bán, vẫn xem được trong Đã hủy. Nếu sai món sau khi đã thu, hủy phiếu sai và lập lại phiếu đúng, đối chiếu phần chênh lệch với khách, không thu trùng. Web không tự hoàn tiền.
 
-## Sửa hóa đơn trong VS Code
+## Cấu hình mặc định trước lần lưu cài đặt đầu tiên
 
-Mở hoa-don.mjs cạnh server.mjs. Đổi soBan theo quán. Thay nội dung trong ngoặc kép, giữ dấu phẩy. Ví dụ:
+Khi quầy chưa lưu cài đặt trong SQLite, mở hoa-don.mjs cạnh server.mjs. Đổi soBan theo quán. Thay nội dung trong ngoặc kép, giữ dấu phẩy. Ví dụ:
 
     tenWifi: "Lumi Guest",
     matKhauWifi: "ViDu12345",
@@ -35,7 +57,7 @@ Chỉ dùng mạng dành cho khách. Đặt matKhauWifi: "", để ẩn cả ph�
 
 ## POS 3.5 • Thẻ bàn
 
-Tại quán dùng thẻ 1–50. Nhập số trước thanh toán, trao thẻ cho khách sau khi thu tiền. Để sửa, mở Đơn hàng → Đổi thẻ. Thu lại thẻ khi giao món rồi nhấn Xác nhận đã giao để dùng lại. Hủy đơn cũng giải phóng thẻ. Mang đi không dùng thẻ. Wi-Fi trên phiếu in căn giữa, chỉ hiện khi đã điền cả hai trường trong hoa-don.mjs. Logo gốc nằm tại public/assets/lumi.png.
+Tại quán mặc định dùng thẻ 1–50. Có thể đặt tối đa 999 thẻ ở **Cài đặt**. Nhập số trước thanh toán, trao thẻ cho khách sau khi thu tiền. Để sửa, mở Đơn hàng → Đổi thẻ. Thu lại thẻ khi giao món rồi nhấn Xác nhận đã giao để dùng lại. Hủy đơn cũng giải phóng thẻ. Mang đi không dùng thẻ. Wi-Fi trên phiếu in căn giữa, chỉ hiện khi đã điền cả tên và mật khẩu Wi-Fi. Logo gốc nằm tại public/assets/lumi.png.
 
 ## Nâng cấp từ 3.4
 
