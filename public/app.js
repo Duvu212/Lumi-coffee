@@ -1,4 +1,5 @@
-let startedAt,
+let online = false,
+  startedAt,
   receiptConfig,
   tableCount,
   table = "";
@@ -23,11 +24,13 @@ const esc = (s) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll('"', "&quot;");
-const img = (p) =>
-  '<img alt="" src="/assets/' +
-  p.photo +
-  (typeof p.photo === "number" ? ".webp" : "") +
-  '">';
+const img = (p) => {
+  const path =
+    typeof p.photo === "number"
+      ? "/assets/" + p.photo + ".webp"
+      : "/api/photo?id=" + encodeURIComponent(p.photo);
+  return '<img loading="lazy" alt="" src="' + path + '">';
+};
 const btn = (a, t, c = "") =>
   '<button type="button" data-a="' +
   a +
@@ -112,7 +115,20 @@ function field(label, key, v = "", attrs = "required") {
   );
 }
 async function start() {
-  const s = await api("state");
+  let s;
+  try {
+    s = await api("state");
+  } catch (err) {
+    main.className = "login";
+    main.innerHTML =
+      '<section class="unavailable"><h1>Lumi Coffee</h1><p role="alert">' +
+      esc(err.message) +
+      '</p><button class="primary">Thử lại</button></section>';
+    main.querySelector("button").onclick = () => location.reload();
+    return;
+  }
+  online = !!s.cloud;
+  document.body.classList.toggle("online", online);
   if (!s.menu) {
     main.className = "login";
     main.innerHTML = `
@@ -133,6 +149,7 @@ async function start() {
           <form>
             ${field("Gmail", "email", "", "type=email autocomplete=username required")}
             ${field("Mật khẩu riêng của Lumi", "password", "", "type=password required maxlength=128 " + (s.setup ? 'autocomplete=new-password minlength=10 placeholder="Ít nhất 10 ký tự"' : "autocomplete=current-password"))}
+            ${s.setup && online ? field("Mã tạo Admin từ Vercel", "setupKey", "", "type=password required minlength=20 maxlength=256 autocomplete=off") : ""}
             <div id="loginError" role="alert"></div>
             <button class="primary">${s.setup ? "Tạo tài khoản" : "Mở quầy"}</button>
           </form>
@@ -157,6 +174,7 @@ async function start() {
       if (open) login.elements.email.focus({ preventScroll: true });
       else {
         login.elements.password.value = "";
+        if (login.elements.setupKey) login.elements.setupKey.value = "";
         $("#loginError").textContent = "";
       }
     }
@@ -217,6 +235,11 @@ function render() {
       .join("") +
     '</nav><div class="grid"></div></section>' +
     (editing ? "" : "<aside></aside>");
+  if (online && !editing) {
+    main
+      .querySelector("section .row")
+      .insertAdjacentHTML("beforeend", btn("basket", "Xem đơn", "jumpOrder"));
+  }
   $("#search").oninput = cards;
   cards();
   if (!editing) basket();
@@ -839,7 +862,11 @@ function shopForm() {
     "beforeend",
     '<div class="localData"><div class="row"><h3>Dữ liệu quầy</h3>' +
       btn("backup", "Sao lưu dữ liệu", "move") +
-      '</div><small id="backupStatus" role="status">Bản sao lưu vào thư mục data/backups trên máy thu ngân. Chỉ bao gồm dữ liệu đã lưu.</small></div>' +
+      '</div><small id="backupStatus" role="status">' +
+      (online
+        ? "Lưu một bản chụp dữ liệu trong cùng cơ sở dữ liệu Turso."
+        : "Bản sao lưu vào thư mục data/backups trên máy thu ngân. Chỉ bao gồm dữ liệu đã lưu.") +
+      "</small></div>" +
       btn("password", "Đổi mật khẩu đăng nhập"),
   );
 }
@@ -849,9 +876,10 @@ async function backupData(button) {
   button.disabled = true;
   status.textContent = "Đang sao lưu…";
   try {
-    const { file } = await api("backup", {});
-    status.textContent =
-      "Đã sao lưu vào data/" + file + ". Hãy giữ tệp này ở nơi riêng tư.";
+    const { file, backupId } = await api("backup", {});
+    status.textContent = backupId
+      ? "Đã sao lưu trên Turso. Mã bản sao " + backupId
+      : "Đã sao lưu vào data/" + file + ". Hãy giữ tệp này ở nơi riêng tư.";
   } catch (err) {
     status.textContent = "Chưa sao lưu được. " + err.message;
   } finally {
@@ -971,6 +999,9 @@ document.onclick = async (e) => {
       break;
     case "history":
       historyList();
+      break;
+    case "basket":
+      $("aside").scrollIntoView();
       break;
     case "shop":
       if (await savedBasket()) shopForm();

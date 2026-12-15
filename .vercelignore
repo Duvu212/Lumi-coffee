@@ -1,0 +1,15 @@
+data/
+**/*.sqlite*
+**/*.db
+**/*.pem
+**/*.pfx
+.env*
+docs/
+test*.mjs
+*.cmd
+hoa-don.mjs
+transfer.mjs
+deploy.mjs
+data
+server.mjs
+storage.mjs

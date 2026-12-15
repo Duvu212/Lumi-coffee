@@ -1,6 +1,28 @@
 # Lumi Coffee • Quầy 01
 
-## Mở trên Windows
+
+## Dùng nhiều máy qua Vercel
+
+Quầy trực tuyến dùng một tên miền HTTPS của dự án Vercel và một cơ sở dữ liệu Turso. Sau khi triển khai, các máy đăng nhập bằng cùng tài khoản Admin. Không cần để máy đầu tiên chạy. Mỗi thiết bị có phiên đăng nhập riêng. Đăng xuất trên máy công cộng khi xem xong.
+
+### Triển khai lần đầu từ máy thu ngân
+
+1. Trong quầy chọn **Cài đặt → Sao lưu dữ liệu**. Giữ bản sao riêng. Dừng máy chủ bằng Ctrl+C rồi mở đúng thư mục dự án trong VS Code. Kiểm tra Node.js 24 trở lên với `node -v`.
+2. Chạy `git pull --ff-only origin main` rồi `npm run deploy`. Lệnh này dùng Vercel CLI qua npx. Lần đầu đăng nhập Vercel trong trình duyệt và chọn đúng tài khoản. Liên kết dự án riêng cho quầy hoặc tạo mới, ví dụ `lumi-coffee-duvu212`. Dùng thư mục gốc hiện tại và cấu hình mặc định của repo.
+3. Chọn `y` để thêm Turso nếu dự án chưa có. Chọn khu vực gần Singapore nếu có tùy chọn. Kiểm tra chi phí trên màn hình xác nhận. Nếu dự án đã có Turso, chọn `n`. Khi cần cài bằng giao diện, mở [Turso trên Vercel Marketplace](https://vercel.com/marketplace/tursocloud/database), liên kết vào Production của đúng dự án rồi chạy lại lệnh. Hai biến Production cần có là `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN`. Không đưa chúng lên GitHub hoặc vào trình duyệt của quầy.
+4. Nếu đã có tài khoản trên máy, chọn `y` ở bước chuyển dữ liệu. Thao tác này đọc `data/lumi.sqlite` và chuyển thông tin đăng nhập đã băm, thực đơn, ảnh món đang dùng, cài đặt, ngân hàng, Wi-Fi, đơn nháp và hóa đơn vào Turso. Phiên đăng nhập không được chuyển. Chương trình dừng nếu đích đã có Admin hoặc đơn hàng. Nếu chưa có dữ liệu và muốn tạo tài khoản mới, chọn tạo mã `LUMI_SETUP_KEY` dài từ 20 đến 256 ký tự. Chỉ chủ quán nhập mã đó khi mở quầy lần đầu. Không tạo Admin mới nếu bạn định nhập tài khoản cũ.
+5. Dùng địa chỉ chính thức trong **Vercel → Project → Settings → Domains**. Chọn domain Production kết thúc bằng `.vercel.app`, lưu vào dấu trang rồi kiểm tra trên máy thứ hai. Đối chiếu doanh thu, giá, tài khoản nhận tiền và hóa đơn trước khi bán thật. Khi đã có Admin, có thể xóa mã tạo Admin trên Vercel rồi triển khai lại.
+
+### Vận hành
+
+- Mở cùng địa chỉ trên các máy. Sau khi đổi máy, tải lại trang để nhận đơn nháp mới nhất. Mở lại **Đơn hàng** hoặc **Doanh thu** để cập nhật. Chỉ có một giỏ đang bán chung, khi hai máy cùng sửa, quầy yêu cầu tải lại để tránh ghi đè.
+- Dữ liệu trên máy và trên Turso tách riêng sau lần chuyển đầu tiên. Từ đó, dùng trang trực tuyến để bán. `npm start` chỉ mở bản cục bộ. Khi cập nhật code bằng `npm run deploy` chọn bỏ qua tạo Turso, chuyển dữ liệu và tạo mã Admin nếu đã thiết lập.
+- Khi chuyển dữ liệu, CLI cần quyền đọc biến Production. Nếu môi trường không cho đọc chúng, giữ nguyên dữ liệu cục bộ và cấu hình thông tin đăng nhập Turso trong tệp `.env.local` riêng tư trên máy. Dùng `node --env-file=.env.local transfer.mjs upload` với cơ sở dữ liệu trống. Không ghi bí mật vào lệnh, ảnh chụp hay tin nhắn.
+- Trực tuyến, **Cài đặt → Sao lưu dữ liệu** tạo bản chụp ngay trong Turso. Giữ mã bản sao. Để có một bản độc lập, chạy `npx vercel env run --environment production -- node transfer.mjs download MA_BAN_SAO` trong dự án đã liên kết. Thay `MA_BAN_SAO` bằng mã thật. Lệnh tạo thư mục mới trong `data`, không thay tệp đang dùng. Nếu dùng `.env.local`, chạy `node --env-file=.env.local transfer.mjs download MA_BAN_SAO`.
+- Trước khi dùng cho kinh doanh, kiểm tra [điều kiện gói Vercel](https://vercel.com/docs/plans/hobby). Gói Hobby dành cho dự án cá nhân phi thương mại.
+- Kiểm tra bằng `npm test`. Phần thử Vercel dùng máy chủ HTTP và SQLite trong bộ nhớ để mô phỏng giao thức Turso, không gửi dữ liệu lên dịch vụ thật.
+
+## Mở bản cục bộ trên Windows
 
 1. Tắt máy chủ Lumi cũ bằng Ctrl+C. Giữ nguyên thư mục và bản sao lưu cũ.
 2. Mở thư mục Lumi-Coffee-3.5. Cài Node.js 24 trở lên từ https://nodejs.org/ nếu chưa có. Chạy Start-Lumi.cmd hoặc mở thư mục Lumi bằng VS Code, chọn Terminal → New Terminal rồi chạy npm start. Không cần npm install.
@@ -33,7 +55,7 @@ Các bước dưới đây dùng đường dẫn mặc định của quầy.
 3. Tạo thư mục `data` mới, chép bản sao vào đó và đặt tên đúng là `lumi.sqlite`. Không trộn các tệp WAL của bản cũ vào thư mục mới.
 4. Chạy `npm start`, đăng nhập bằng tài khoản tại thời điểm sao lưu rồi đối chiếu đơn gần nhất, doanh thu và ngân hàng trước khi tiếp tục bán. Các giao dịch sau thời điểm sao lưu chỉ có trong dữ liệu cũ.
 
-## Phạm vi
+## Phạm vi bản cục bộ
 
 Một máy, một quầy, một Admin. Máy chủ chỉ mở quầy thu ngân tại `http://127.0.0.1:3400` theo mặc định. Mã QR thanh toán hiển thị ngay trong cửa sổ thu ngân. Khách gọi món tại quầy. Chưa triển khai mời quản lý, thông báo toàn hệ thống hay nhiều cơ sở. Khi mở rộng cần phân quyền theo cơ sở, tách dữ liệu doanh thu và tách quyền cập nhật thương hiệu khỏi quyền xem doanh thu.
 

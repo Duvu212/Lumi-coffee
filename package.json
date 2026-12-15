@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs test-turso.mjs",
+    "deploy": "node deploy.mjs"
   }
 }

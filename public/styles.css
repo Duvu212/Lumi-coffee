@@ -988,3 +988,99 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+.login section.unavailable {
+  position: static;
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  width: min(450px, 100%);
+}
+.jumpOrder {
+  display: none;
+}
+@media screen and (max-width: 999px) {
+  body.online {
+    min-width: 0;
+  }
+  .online header {
+    height: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 6px;
+    gap: 2px;
+  }
+  .online header span {
+    display: none;
+  }
+  .online header button {
+    min-height: 44px;
+  }
+  .online header .logo img {
+    height: 42px;
+  }
+  .online main:not(.login) {
+    height: auto;
+    display: block;
+  }
+  .online main:not(.login) section {
+    padding: 16px;
+  }
+  .online section > .row {
+    flex-wrap: wrap;
+  }
+  .online input#search {
+    order: 3;
+    max-width: none;
+  }
+  .online .jumpOrder {
+    display: block;
+    background: #f8c66e;
+  }
+  .online .grid {
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 10px;
+  }
+  .online aside {
+    padding: 16px;
+    min-height: 60vh;
+  }
+  .online #tickets {
+    grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  }
+  .online dialog {
+    padding: 20px 14px;
+  }
+  .online .ticket .row {
+    flex-wrap: wrap;
+  }
+  .online .ticket {
+    padding: 12px;
+  }
+  .online dialog:has(#board) {
+    height: 92svh;
+  }
+  .online .card strong,
+  .online .card b {
+    margin-inline: 10px;
+  }
+}
+@media screen and (max-width: 700px) {
+  .online .opened .opening:has([name="setupKey"]) {
+    height: 780px;
+  }
+  .online .opened .opening:has([name="setupKey"]) .scene {
+    transform: translateY(-300px) scale(0.32);
+  }
+}
+
+@media screen and (max-width: 520px) {
+  .online #board nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .online #board nav button {
+    padding-inline: 4px;
+    min-height: 44px;
+  }
+}
