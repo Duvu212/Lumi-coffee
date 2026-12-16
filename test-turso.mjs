@@ -149,6 +149,10 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
   }
   const a = device(),
     b = device();
+  const samples = await a("demo");
+  assert.equal(samples.length, 33);
+  assert.equal(samples[0].price, 22000);
+  assert.equal(sql.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table'").get().n, 0);
   await a("state", undefined, 503);
   process.env.TURSO_DATABASE_URL = "libsql://fake.turso.io";
   process.env.TURSO_AUTH_TOKEN = "test-only";
@@ -174,6 +178,8 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
     price: 27500,
   });
   assert.equal((await b("state")).menu[0].price, 27500);
+  assert.deepEqual(await a("demo"), samples);
+  assert.deepEqual(await device()("demo"), samples);
   const photo = "photo?id=" + list[0].photo;
   assert.deepEqual(await b(photo), image);
   await device()(photo, undefined, 401);

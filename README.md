@@ -1,7 +1,17 @@
 # Lumi Coffee • Quầy 01
 
 
-## Dùng nhiều máy qua Vercel
+## Chia sẻ quầy dùng thử
+
+Mở **[Lumi Coffee trên Vercel](https://lumi-coffee-mu.vercel.app/)**. Không cần đăng ký. Mỗi hồ sơ trình duyệt có một quầy riêng, bắt đầu với 33 món và 3 đơn mẫu. Có thể thử chọn món, đổi thẻ, thanh toán mô phỏng, in phiếu mẫu, xử lý đơn, sửa menu và xem doanh thu. Nút **Khôi phục mẫu** chỉ đặt lại dữ liệu dùng thử trên trình duyệt hiện tại sau khi xác nhận.
+
+Chế độ này chỉ tải thực đơn mẫu từ `/api/demo`. Đơn nháp, hóa đơn và thay đổi được lưu trong IndexedDB của trình duyệt. Các tab cùng hồ sơ dùng chung dữ liệu. Đổi máy, đổi trình duyệt hoặc xóa dữ liệu trang sẽ bắt đầu lại từ mẫu. Cửa sổ riêng tư có thể xóa dữ liệu khi đóng. Không nhập thông tin thật và không dùng phiếu mẫu để thu tiền.
+
+Trên máy phát triển, chạy `npm start` rồi mở `http://127.0.0.1:3400/?demo=1` để thử. Địa chỉ gốc trên máy vẫn là quầy SQLite như cũ.
+
+## Quầy thật dùng chung dữ liệu qua Vercel
+
+Trên tên miền `.vercel.app`, đường dẫn `/?quay=1` mở quầy có xác thực. Quầy này vẫn cần thiết lập riêng như dưới đây. Dữ liệu dùng thử không chuyển sang quầy thật.
 
 Quầy trực tuyến dùng một tên miền HTTPS của dự án Vercel và một cơ sở dữ liệu Turso. Sau khi triển khai, các máy đăng nhập bằng cùng tài khoản Admin. Không cần để máy đầu tiên chạy. Mỗi thiết bị có phiên đăng nhập riêng. Đăng xuất trên máy công cộng khi xem xong.
 

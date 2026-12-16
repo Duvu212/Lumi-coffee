@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCounter } from "./counter.mjs";
+import { menuSeed } from "./menu-seed.mjs";
 const root = fileURLToPath(new URL(".", import.meta.url));
 const data = resolve(process.env.LUMI_DATA_DIR || resolve(root, "data"));
 const store = openStore(data);
@@ -88,6 +89,8 @@ function listen() {
       res.setHeader("Cache-Control", "no-store");
       check(allowedHosts.includes(req.headers.host));
       const path = req.url.split("?")[0].slice(1);
+      if (path === "api/demo" && req.method === "GET")
+        return send(res, 200, menuSeed);
       if (
         /^fonts\/be-vietnam-pro-(latin|vietnamese)-(400|600)-normal\.woff2$/.test(
           path,

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { menuSeed } from "./menu-seed.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
@@ -26,6 +27,10 @@ test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doan
       pos.headers.get("content-security-policy"),
       "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
     );
+    const demo = await fetch(origin + "/api/demo");
+    assert.equal(demo.status, 200);
+    assert.equal(demo.headers.get("set-cookie"), null);
+    assert.deepEqual(await demo.json(), menuSeed);
     for (const path of ["/display", "/catalog", "/catalog.json"]) {
       assert.equal((await fetch(origin + path)).status, 404);
     }

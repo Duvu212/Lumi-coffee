@@ -84,7 +84,8 @@ async function showLink({ projectId, orgId }) {
   const url = productionURL(domains ?? []);
   console.log("Đang kiểm tra", url);
   const setup = await checkCounter(url);
-  console.log("\nLINK DÙNG HẰNG NGÀY", url);
+  console.log("\nQUẦY THẬT · LINK DÙNG HẰNG NGÀY", url + "/?quay=1");
+  console.log("QUẦY DÙNG THỬ", url);
   console.log(
     setup
       ? "Quầy chưa có Admin. Dùng mã tạo Admin nếu mở quầy mới. Nếu cần chuyển dữ liệu cũ, hãy chuyển trước khi đăng ký."

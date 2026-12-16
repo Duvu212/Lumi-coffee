@@ -1084,3 +1084,281 @@ button:disabled {
     min-height: 44px;
   }
 }
+
+/* Quầy dùng thử trên web. Không áp dụng cho hóa đơn in hoặc quầy thật. */
+@media screen {
+  body.trial {
+    min-width: 0;
+  }
+  .trial header {
+    gap: 4px;
+  }
+  .trial .logo {
+    margin-right: 6px;
+  }
+  .trial .trialBadge {
+    background: #f8c66e;
+    color: #193e33;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 8px;
+    white-space: nowrap;
+    margin-right: clamp(8px, 2vw, 36px);
+  }
+  .trial header .restart {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #ffffff50;
+    min-height: 44px;
+  }
+  .restart svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .trial main > section {
+    min-width: 0;
+  }
+  .trialInfo {
+    color: #486257;
+    margin-top: 2px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .trialHint {
+    padding: 12px 15px;
+    background: #fff0ce;
+    color: #744414;
+    border-radius: 12px;
+  }
+  .trial button:disabled {
+    cursor: default;
+  }
+  .trial :is(button, input, select):focus-visible {
+    outline: 3px solid #ae6015;
+    outline-offset: 2px;
+  }
+  .trial header button:focus-visible {
+    outline-color: #f8c66e;
+  }
+  .trial nav button {
+    min-height: 44px;
+  }
+  .trial .card {
+    overflow-wrap: anywhere;
+  }
+  .trial .card b {
+    margin-right: 44px;
+  }
+  .trial .card u {
+    line-height: 20px;
+  }
+  .trial .grid {
+    grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  }
+  .trial input#search {
+    border-color: #c5d1c5;
+  }
+  .trial .toMenu,
+  .trial .jumpOrder[hidden] {
+    display: none;
+  }
+  .trial .line .row button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .trial aside article {
+    overflow-wrap: anywhere;
+  }
+  .trial aside center {
+    margin-top: 8vh;
+    color: #526e61;
+  }
+  .trial aside .emptyLogo {
+    width: 136px;
+    height: 75px;
+  }
+  .trial aside .primary:disabled {
+    opacity: 1;
+    background: #d9e3dc;
+    color: #466356;
+  }
+  .trial aside .row > h2 {
+    font-size: 21px;
+  }
+  .trial section > .row h1 {
+    font-size: 27px;
+  }
+  .trial dialog {
+    max-height: 92svh;
+  }
+  .trial .pick {
+    overflow-wrap: anywhere;
+  }
+  .trial .pick h2 {
+    min-width: 0;
+  }
+  .trial .pick + form label:has(input[type="radio"], input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 42px;
+    margin: 0;
+  }
+  .trial input[type="radio"],
+  .trial input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+  .returnTrial {
+    display: block;
+    text-align: center;
+    color: inherit;
+  }
+}
+@media screen and (max-width: 999px) {
+  .trial header {
+    padding: 8px 16px 10px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .trial header .logo {
+    margin-right: 2px;
+  }
+  .trial header span {
+    display: block;
+  }
+  .trial header button:not(.restart) {
+    flex: 1 0 auto;
+    text-align: center;
+    padding: 8px;
+    order: 2;
+  }
+  .trial header::after {
+    content: "";
+    flex-basis: 100%;
+    order: 1;
+  }
+  .trial .restart {
+    margin-left: auto;
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  .trial .grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(160px, 45%), 1fr));
+    gap: 12px;
+    padding-bottom: 88px;
+  }
+  .trial .card strong {
+    font-size: 15px;
+  }
+  .trial .card b {
+    font-size: 14px;
+    margin-right: 36px;
+  }
+  .trial .card u {
+    right: 7px;
+    padding: 4px 6px;
+  }
+  .trial .jumpOrder:not([hidden]) {
+    display: block;
+    position: fixed;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(440px, calc(100% - 32px));
+    z-index: 3;
+    background: #103e32;
+    color: #fff9eb;
+    box-shadow: 0 4px 18px #103e3244;
+    font-size: 16px;
+    padding: 16px;
+    border: 1px solid #ffffff66;
+    border-radius: 16px;
+  }
+  .trial .toMenu {
+    display: block;
+    text-align: left;
+    align-self: flex-start;
+    background: #e3eee7;
+    min-height: 44px;
+    margin-bottom: 10px;
+  }
+  .trial main:not(.reviewOrder) > aside,
+  .trial main.reviewOrder > section {
+    display: none;
+  }
+  .trial main.reviewOrder > aside {
+    min-height: calc(100svh - 115px);
+  }
+  .trial main.reviewOrder article {
+    overflow: visible;
+  }
+  .trial input,
+  .trial select {
+    font-size: 16px;
+  }
+  .trial .trialInfo {
+    font-size: 13px;
+    margin-top: 10px;
+  }
+  .trial section > .row h1 {
+    margin: 0;
+    font-size: 23px;
+  }
+  .trial section > nav {
+    margin: 14px 0 18px;
+  }
+  .trial section > nav button {
+    font-size: 13px;
+    padding-inline: 11px;
+  }
+  .trial .ticket .line .row {
+    gap: 6px;
+  }
+  .trial dialog .close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media screen and (max-width: 540px) {
+  .trial header {
+    gap: 3px;
+    padding: 6px 10px 8px;
+  }
+  .trial header .trialBadge {
+    font-size: 11px;
+    margin-right: 0;
+  }
+  .trial header button:not(.restart) {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .trial header .logo img {
+    width: 80px;
+  }
+  .trial header .restart {
+    font-size: 12px;
+  }
+  .trial .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .trial .pick img {
+    width: 72px;
+  }
+  .trial .pick h2 {
+    font-size: 19px;
+  }
+  .trial .line .row {
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+}

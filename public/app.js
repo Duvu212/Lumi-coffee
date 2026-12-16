@@ -48,7 +48,299 @@ let menu,
   group = -1,
   editing = false,
   ref;
+// Trên Vercel, khách dùng thử ở trang chính. Quầy thật dùng đường dẫn riêng.
+const params = new URLSearchParams(location.search);
+const demo =
+  params.has("demo") ||
+  (location.hostname.endsWith(".vercel.app") && !params.has("quay"));
+
+let sampleMenu, trialDB, temporaryTrial, trialID;
+
+function sampleCounter() {
+  const items = structuredClone(sampleMenu);
+  const now = Date.now();
+  const dayStart = Date.parse(
+    new Date(now).toLocaleDateString("sv-SE", { timeZone }) + "T00:00:00+07:00",
+  );
+  function example(id, index, qty, table, method, stage, minutes) {
+    const item = items[index];
+    const created = Math.max(dayStart, now - minutes * 60000);
+    return {
+      id,
+      ref: "MAU" + id,
+      stage,
+      method,
+      table,
+      mode: table ? "Tại quán" : "Mang đi",
+      created,
+      startedAt: Math.max(dayStart, created - 40000),
+      total: item.price * qty,
+      cash: method === "Tiền mặt" ? item.price * qty : null,
+      lines: [
+        {
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          qty,
+          variant: 0,
+          extras: [],
+          note: "",
+        },
+      ],
+    };
+  }
+  return {
+    id: crypto.randomUUID(),
+    menu: items,
+    version: 0,
+    draft: null,
+    soBan: 50,
+    hoaDon: {
+      tenQuan: "Lumi Coffee",
+      diaChi: "",
+      dienThoai: "",
+      tenWifi: "Lumi Demo",
+      matKhauWifi: "wifi-mau",
+      loiCamOn: "Xin cám ơn, hẹn gặp lại quý khách!",
+      dongThem: "",
+    },
+    sales: [
+      example(3, 9, 1, null, "Tiền mặt", 0, 2),
+      example(2, 3, 2, "21", "Chuyển khoản", 1, 5),
+      example(1, 16, 1, "12", "Tiền mặt", 3, 15),
+    ],
+  };
+}
+
+async function openTrial() {
+  // Không gửi cookie phiên quản trị và chỉ đọc dữ liệu mẫu công khai.
+  const r = await fetch("/api/demo", { credentials: "omit" });
+  if (!r.ok) throw Error("Chưa tải được thực đơn mẫu. Hãy thử lại.");
+  sampleMenu = await r.json();
+  try {
+    trialDB = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("lumi-coffee-demo", 1);
+      request.onupgradeneeded = () =>
+        request.result.createObjectStore("counter");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    trialDB.onversionchange = () => trialDB.close();
+  } catch {
+    // Trình duyệt chặn lưu trữ. Hiển thị rõ chế độ tạm trên thanh điều hướng.
+    temporaryTrial = sampleCounter();
+  }
+}
+
+// Giao dịch đọc và ghi nối tiếp giữa các tab. Chỉ báo lưu xong sau oncomplete.
+async function trialRequest(path, values) {
+  if (path === "state") await openTrial();
+  const body = structuredClone(values);
+  function apply(current) {
+    if (path !== "state" && current?.id !== trialID)
+      conflict("Dữ liệu mẫu đã được đặt lại. Tải lại quầy để tiếp tục.");
+    const db = !current || path === "restart" ? sampleCounter() : current;
+    const result = path === "restart" ? {} : trialAction(db, path, body);
+    return { db, result };
+  }
+  if (temporaryTrial) {
+    const { db, result } = apply(structuredClone(temporaryTrial));
+    temporaryTrial = db;
+    return structuredClone(result);
+  }
+  return new Promise((resolve, reject) => {
+    const tx = trialDB.transaction("counter", "readwrite");
+    const store = tx.objectStore("counter");
+    const read = store.get("current");
+    let response;
+    tx.onabort = () =>
+      reject(
+        Error(
+          "Chưa thể lưu vào trình duyệt. Kiểm tra dung lượng và quyền lưu dữ liệu.",
+        ),
+      );
+    tx.oncomplete = () => resolve(response);
+    read.onsuccess = () => {
+      try {
+        const { db, result } = apply(read.result);
+        if (!read.result || (body && path !== "show")) store.put(db, "current");
+        response = result;
+      } catch (error) {
+        reject(error);
+        tx.abort();
+      }
+    };
+  });
+}
+
+function conflict(message = "Đơn đã thay đổi ở tab khác. Hãy tải lại quầy.") {
+  throw Object.assign(Error(message), { status: 409 });
+}
+function trialAction(db, path, b) {
+  if (path === "state") {
+    trialID = db.id;
+    const { menu, draft, version, soBan, hoaDon } = db;
+    return { menu, draft, version, soBan, hoaDon, bank: {} };
+  }
+  if (path === "history") return db.sales;
+  if (path.startsWith("revenue?")) {
+    const day = new URLSearchParams(path.split("?")[1]).get("day");
+    const start = Date.parse(day + "T00:00:00+07:00");
+    const orders = db.sales.filter(
+      (o) =>
+        o.stage !== 4 && o.created >= start && o.created < start + 86400000,
+    );
+    const total = orders.reduce((sum, o) => sum + o.total, 0);
+    const cash = orders.reduce(
+      (sum, o) => sum + (o.method === "Tiền mặt" ? o.total : 0),
+      0,
+    );
+    return {
+      day,
+      orders,
+      total,
+      count: orders.length,
+      cash,
+      transfer: total - cash,
+    };
+  }
+
+  function checkCard(value, except) {
+    if (!/^\d{1,3}$/.test(value) || !+value || +value > db.soBan)
+      throw Error("Nhập số thẻ từ 1 đến " + db.soBan + ".");
+    const used = db.sales.find(
+      (o) => o.id !== except && o.stage < 3 && o.table === String(+value),
+    );
+    if (used)
+      throw Error("Thẻ " + value + " đang dùng cho đơn #" + used.id + ".");
+    return String(+value);
+  }
+  if (path === "draft") {
+    if (b.version !== db.version) conflict();
+    let pending = null;
+    if (b.draft) {
+      const lines = b.draft.lines.map((line) => {
+        const item = db.menu.find((p) => p.id === line.id && p.active);
+        if (!item) conflict("Thực đơn đã đổi. Hãy tải lại quầy.");
+        return makeLine(
+          item,
+          line.variant,
+          line.extras,
+          line.note,
+          line.qty,
+          db.menu,
+        );
+      });
+      if (lines.reduce((sum, l) => sum + l.price * l.qty, 0) !== b.draft.total)
+        conflict("Giá món đã thay đổi. Hãy tải lại quầy.");
+      pending = {
+        ...b.draft,
+        lines,
+        startedAt: db.draft?.startedAt || Date.now(),
+      };
+    }
+    db.draft = pending;
+    return { version: ++db.version };
+  }
+  if (path === "show" || path === "pay") {
+    const order = db.draft;
+    if (
+      !order ||
+      order.ref !== b.ref ||
+      b.version !== db.version ||
+      order.total !== b.total
+    )
+      conflict();
+    const table = order.mode === "Tại quán" ? checkCard(order.table) : null;
+    const sale = { ...order, table, method: b.method };
+    if (path === "show") return sale;
+    if (
+      b.method === "Tiền mặt" &&
+      (!Number.isSafeInteger(b.cash) || b.cash < sale.total)
+    )
+      throw Error("Chưa đủ tiền.");
+    sale.cash = b.method === "Tiền mặt" ? b.cash : null;
+    sale.id = (db.sales[0]?.id || 0) + 1;
+    sale.created = Date.now();
+    sale.stage = 0;
+    db.sales.unshift(sale);
+    db.draft = null;
+    return { ...sale, version: ++db.version };
+  }
+  if (path === "stage" || path === "table") {
+    const o = db.sales.find((s) => s.id === b.id);
+    if (!o) conflict();
+    if (path === "table") {
+      if (o.stage >= 3 || !o.table || o.table !== b.previous) conflict();
+      o.table = checkCard(b.table, o.id);
+    } else {
+      if (o.stage !== b.from || o.stage === 4) conflict();
+      if (b.to === 4) {
+        if (!b.reason?.trim() || b.reason.length > 150)
+          throw Error("Nhập lý do hủy, tối đa 150 ký tự.");
+        o.reason = b.reason.trim();
+      } else {
+        if (Math.abs(b.to - o.stage) !== 1 || b.to < 0 || b.to > 3) conflict();
+        if (o.table && o.stage === 3) checkCard(o.table, o.id);
+      }
+      o.stage = b.to;
+    }
+    return {};
+  }
+  if (path === "edit") {
+    if (db.draft) conflict("Hãy hoàn tất đơn nháp trước khi sửa thực đơn.");
+    const old = db.menu.find((item) => item.id === b.id);
+    if (b.id && !old) conflict();
+    const item = {
+      id: old?.id || crypto.randomUUID(),
+      name: b.name.trim(),
+      group: +b.group,
+      price: +b.price,
+      photo: +b.photo,
+      options: b.options
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(","),
+      hit: !!b.hit,
+      active: !!b.active,
+    };
+    if (
+      !item.name ||
+      item.name.length > 70 ||
+      !Number.isInteger(item.price) ||
+      item.price < 1 ||
+      item.price > 10000000
+    )
+      throw Error("Kiểm tra tên và giá món.");
+    if (
+      item.options &&
+      (item.group === 4 ||
+        !item.options.split(",").every((v) => /^[^+]+(\+\d{1,7})?$/.test(v)))
+    )
+      throw Error("Kiểm tra tùy chọn. Topping không có biến thể.");
+    if (old) Object.assign(old, item);
+    else db.menu.push(item);
+    return db.menu;
+  }
+  if (path === "shop") {
+    if (!b.hoaDon.tenQuan.trim()) throw Error("Nhập tên quán.");
+    if (b.hoaDon.matKhauWifi.trim() && !b.hoaDon.tenWifi.trim())
+      throw Error("Nhập tên Wi-Fi.");
+    if (
+      +db.draft?.table > b.soBan ||
+      db.sales.some((o) => o.stage < 3 && +o.table > b.soBan)
+    )
+      throw Error("Còn đơn đang sử dụng thẻ lớn hơn giới hạn mới.");
+    db.soBan = b.soBan;
+    db.hoaDon = b.hoaDon;
+    return b;
+  }
+  throw Error("Thao tác này không có trong bản dùng thử.");
+}
+
 async function api(path, values) {
+  if (demo) return trialRequest(path, values);
   let r, result;
   try {
     r = await fetch(
@@ -123,11 +415,17 @@ async function start() {
     main.innerHTML =
       '<section class="unavailable"><h1>Lumi Coffee</h1><p role="alert">' +
       esc(err.message) +
-      '</p><button class="primary">Thử lại</button></section>';
+      '</p><button class="primary">Thử lại</button>' +
+      (!demo && location.hostname.endsWith(".vercel.app")
+        ? '<a class="returnTrial" href="/">Mở quầy dùng thử</a>'
+        : "") +
+      "</section>";
     main.querySelector("button").onclick = () => location.reload();
     return;
   }
-  online = !!s.cloud;
+  online = demo || !!s.cloud;
+  document.body.classList.toggle("trial", demo);
+  if (demo) document.title = "Lumi Coffee · Quầy dùng thử";
   document.body.classList.toggle("online", online);
   if (!s.menu) {
     main.className = "login";
@@ -214,22 +512,38 @@ async function start() {
   render();
 }
 function render() {
+  main.classList.remove("reviewOrder");
   head.innerHTML =
     logo +
+    (demo ? '<div class="trialBadge">Dùng thử</div>' : "") +
     btn("pos", "Bán hàng", editing ? "" : "on") +
     btn("orders", "Đơn hàng") +
     btn("manage", "Thực đơn", editing ? "on" : "") +
     btn("history", "Doanh thu") +
-    btn("settings", "Ngân hàng") +
+    (demo ? "" : btn("settings", "Ngân hàng")) +
     btn("shop", "Cài đặt") +
     "<span></span>" +
-    btn("out", "Đăng xuất");
+    (demo
+      ? btn(
+          "restart",
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>Khôi phục mẫu',
+          "restart",
+        )
+      : btn("out", "Đăng xuất"));
   main.innerHTML =
     '<section><div class="row"><h1>' +
     (editing ? "Quản lý thực đơn" : "Chọn món") +
-    '</h1><input id="search" placeholder="Tìm tên món…">' +
+    '</h1><input id="search" type="search" aria-label="Tìm tên món" placeholder="Tìm tên món…">' +
     (editing ? btn("new", "＋ Thêm món", "dark") : "") +
-    "</div><nav>" +
+    "</div>" +
+    (demo
+      ? '<div class="trialInfo">' +
+        (temporaryTrial
+          ? "Trình duyệt chặn lưu trữ. Dữ liệu tạm sẽ mất khi tải lại."
+          : "Dữ liệu mẫu chỉ lưu trên trình duyệt này. Thanh toán được mô phỏng.") +
+        "</div>"
+      : "") +
+    '<nav aria-label="Nhóm món">' +
     ["Tất cả", ...groups]
       .map((g, i) => btn("g:" + (i - 1), g, i - 1 === group ? "on" : ""))
       .join("") +
@@ -239,6 +553,13 @@ function render() {
     main
       .querySelector("section .row")
       .insertAdjacentHTML("beforeend", btn("basket", "Xem đơn", "jumpOrder"));
+  }
+  if (demo) {
+    document
+      .querySelectorAll("main section nav button")
+      .forEach((el, i) =>
+        el.setAttribute("aria-pressed", String(group === i - 1)),
+      );
   }
   $("#search").oninput = cards;
   cards();
@@ -414,11 +735,47 @@ function basket() {
     "</h2></div>" +
     btn("checkout", "Thanh toán　→", "primary");
   saveStatus();
+  if (demo) {
+    const count = cart.reduce((n, l) => n + l.qty, 0);
+    const jump = $(".jumpOrder");
+    jump.hidden = !count;
+    jump.textContent = "Xem đơn (" + count + ") · " + money(sum());
+    $("[data-a=checkout]").disabled = !count;
+    $("[data-a=reset]").disabled = !count;
+    $("aside").insertAdjacentHTML(
+      "afterbegin",
+      btn("toMenu", "← Chọn thêm món", "toMenu"),
+    );
+    if (!count) main.classList.remove("reviewOrder");
+  }
   if ($("#customTable"))
     bindTable((v) => {
       table = v;
       if (cart.length) saveBasket();
     });
+}
+function makeLine(p, variant, extras, note, qty, items) {
+  const opt = p.options.split(",")[variant];
+  const toppings = extras.map((id) =>
+    items.find((t) => t.id === id && t.group === 4 && t.active),
+  );
+  if (opt === undefined || toppings.includes(undefined))
+    conflict("Thực đơn đã đổi. Hãy tải lại quầy.");
+  const price =
+    p.price +
+    Number(opt.match(/\+(\d+)$/)?.[1] || 0) +
+    toppings.reduce((a, t) => a + t.price, 0);
+  return {
+    id: p.id,
+    variant,
+    qty,
+    extras,
+    note,
+    price,
+    name: [p.name, opt.replace(/\s*\+\d+$/, ""), ...toppings.map((t) => t.name)]
+      .filter(Boolean)
+      .join(" · "),
+  };
 }
 function choose(p, index) {
   const existing = cart[index];
@@ -475,25 +832,15 @@ function choose(p, index) {
   );
   const f = $("form");
   function line() {
-    const d = data(f),
-      v = +d.variant || 0,
-      o = opts[v],
-      ts = extras.filter((t) => d[t.id]);
-    const price =
-      p.price +
-      Number(o.match(/\+(\d+)$/)?.[1] || 0) +
-      ts.reduce((a, t) => a + t.price, 0);
-    return {
-      id: p.id,
-      variant: v,
-      qty: +d.qty,
-      extras: ts.map((t) => t.id),
-      note: d.note,
-      price,
-      name: [p.name, o.replace(/\s*\+\d+$/, ""), ...ts.map((t) => t.name)]
-        .filter(Boolean)
-        .join(" · "),
-    };
+    const d = data(f);
+    return makeLine(
+      p,
+      +d.variant || 0,
+      extras.filter((t) => d[t.id]).map((t) => t.id),
+      d.note,
+      +d.qty,
+      menu,
+    );
   }
   f.oninput = () => {
     const l = line();
@@ -541,12 +888,27 @@ function edit(p = { active: true, group: Math.max(group, 0) }) {
         p.options,
         "maxlength=250",
       ) +
-      field(
-        "Thay ảnh (tối đa 1,5 MB)",
-        "file",
-        "",
-        'type=file accept="image/jpeg,image/webp,image/png"',
-      ) +
+      (demo
+        ? '<label>Ảnh món mẫu<select name="photo">' +
+          [...sampleMenu, { photo: 34, name: "Ly Lumi Coffee" }]
+            .map(
+              (item) =>
+                '<option value="' +
+                item.photo +
+                '"' +
+                (item.photo === (p.photo || 34) ? " selected" : "") +
+                ">" +
+                esc(item.name) +
+                "</option>",
+            )
+            .join("") +
+          "</select></label>"
+        : field(
+            "Thay ảnh (tối đa 1,5 MB)",
+            "file",
+            "",
+            'type=file accept="image/jpeg,image/webp,image/png"',
+          )) +
       ["active", "hit"]
         .map(
           (k, i) =>
@@ -561,7 +923,7 @@ function edit(p = { active: true, group: Math.max(group, 0) }) {
         .join(""),
     "Lưu món",
     async (d) => {
-      if (d.file.size)
+      if (d.file?.size)
         d.image = await new Promise((ok, no) => {
           const r = new FileReader();
           r.onload = () => ok(r.result);
@@ -668,11 +1030,22 @@ async function checkout(method) {
         .map((m) => btn("pay:" + m, m, m === method ? "on" : ""))
         .join("") +
       "</nav>" +
-      (o.qr
-        ? qr(o) + "<p>Kiểm tra báo có trên ứng dụng ngân hàng.</p>"
-        : field("Khách đưa (đ)", "cash", o.total, "type=number min=0") +
-          '<h3 id="change"></h3>') +
-      btn("confirm", "Xác nhận đã nhận tiền", "primary"),
+      (demo
+        ? '<p class="trialHint">Thanh toán thử · Không thu tiền thật.</p>'
+        : "") +
+      (demo && method === "Chuyển khoản"
+        ? "<p>Giả lập giao dịch chuyển khoản " +
+          money(o.total) +
+          ". Không cần quét mã hay chuyển tiền.</p>"
+        : o.qr
+          ? qr(o) + "<p>Kiểm tra báo có trên ứng dụng ngân hàng.</p>"
+          : field("Khách đưa (đ)", "cash", o.total, "type=number min=0") +
+            '<h3 id="change"></h3>') +
+      btn(
+        "confirm",
+        demo ? "Xác nhận thanh toán thử" : "Xác nhận đã nhận tiền",
+        "primary",
+      ),
   );
   draw(o);
   const cash = $("[name=cash]");
@@ -737,6 +1110,7 @@ function receipt(o) {
       <strong>${esc(c.tenQuan || "Lumi Coffee")}</strong>
       ${line(c.diaChi)}${c.dienThoai ? line("SĐT: " + c.dienThoai) : ""}
     </div>
+    ${demo ? '<div class="cancelled">BẢN MẪU · KHÔNG THU TIỀN</div>' : ""}
     <div class="billTitle">
       <h2>HOÁ ĐƠN THANH TOÁN</h2>
       <div>Số : HD${day.replaceAll("/", "")}-${String(o.id).padStart(4, "0")}</div>
@@ -829,7 +1203,11 @@ async function historyList() {
 function shopForm() {
   const c = receiptConfig;
   form(
-    '<h2>Cài đặt quầy</h2><div class="shopFields">' +
+    "<h2>Cài đặt quầy</h2>" +
+      (demo
+        ? '<p class="trialHint">Chỉ dùng thông tin mẫu. Mọi người dùng cùng trình duyệt đều xem được dữ liệu này.</p>'
+        : "") +
+      '<div class="shopFields">' +
       field("Tên quán", "tenQuan", c.tenQuan, "required maxlength=80") +
       field(
         "Số thẻ bàn tối đa",
@@ -858,6 +1236,7 @@ function shopForm() {
       dlg.close();
     },
   );
+  if (demo) return;
   dlg.insertAdjacentHTML(
     "beforeend",
     '<div class="localData"><div class="row"><h3>Dữ liệu quầy</h3>' +
@@ -934,7 +1313,15 @@ document.onclick = async (e) => {
       break;
     case "g":
       group = +k;
-      render();
+      if (demo) {
+        document
+          .querySelectorAll("main section nav button")
+          .forEach((el, i) => {
+            el.classList.toggle("on", group === i - 1);
+            el.setAttribute("aria-pressed", String(group === i - 1));
+          });
+        cards();
+      } else render();
       break;
     case "new":
       edit();
@@ -976,6 +1363,21 @@ document.onclick = async (e) => {
       saveBasket();
       basket();
       break;
+    case "restart":
+      if (!demo) return;
+      modal(
+        "<h2>Khôi phục dữ liệu mẫu?</h2><p>Đơn hàng, doanh thu, thực đơn và cài đặt dùng thử trên trình duyệt này sẽ trở về mẫu ban đầu. Thao tác này không thể hoàn tác.</p>" +
+          btn("close", "Giữ dữ liệu") +
+          btn("confirmRestart", "Khôi phục mẫu", "primary"),
+      );
+      break;
+    case "confirmRestart":
+      if (!demo) return;
+      await pendingWrite;
+      await api("restart", {});
+      dirty = false;
+      location.reload();
+      break;
     case "reset":
       if (confirm("Xóa đơn hiện tại?")) {
         cart = [];
@@ -1000,7 +1402,18 @@ document.onclick = async (e) => {
     case "history":
       historyList();
       break;
+    case "toMenu":
+      main.classList.remove("reviewOrder");
+      $(".jumpOrder").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+      break;
     case "basket":
+      if (demo) {
+        main.classList.add("reviewOrder");
+        $(".toMenu").focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+        break;
+      }
       $("aside").scrollIntoView();
       break;
     case "shop":
