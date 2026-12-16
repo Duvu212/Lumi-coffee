@@ -1065,15 +1065,6 @@ button:disabled {
     margin-inline: 10px;
   }
 }
-@media screen and (max-width: 700px) {
-  .online .opened .opening:has([name="setupKey"]) {
-    height: 780px;
-  }
-  .online .opened .opening:has([name="setupKey"]) .scene {
-    transform: translateY(-300px) scale(0.32);
-  }
-}
-
 @media screen and (max-width: 520px) {
   .online #board nav {
     display: grid;
@@ -1085,190 +1076,194 @@ button:disabled {
   }
 }
 
-/* Quầy dùng thử trên web. Không áp dụng cho hóa đơn in hoặc quầy thật. */
+.connecting {
+  color: #fff8dd;
+  font-size: 16px;
+}
+.firstRun {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #476055;
+  margin-top: -12px;
+}
+.login.opened .opening {
+  height: auto;
+  min-height: 520px;
+  justify-content: flex-end;
+}
+.login.opened .scene {
+  left: 50%;
+  margin-left: -210px;
+}
+.login.opened #credentials {
+  position: relative;
+  flex: none;
+  overflow: visible;
+}
+.login #credentials .primary {
+  margin-bottom: 0;
+}
+@media (max-width: 700px) {
+  .login.opened .opening {
+    flex-direction: column;
+    min-height: 0;
+    padding-top: 152px;
+  }
+  .login.opened .scene {
+    height: 480px;
+    top: -167px;
+    transform: scale(0.31);
+  }
+  .login.opened #credentials {
+    width: min(100%, 440px);
+  }
+}
+@media (max-height: 710px) and (max-width: 700px) {
+  .login.opened .opening {
+    padding-top: 0;
+  }
+  .login.opened .scene {
+    display: none;
+  }
+}
 @media screen {
-  body.trial {
+  body.online {
     min-width: 0;
   }
-  .trial header {
+  .online header {
     gap: 4px;
   }
-  .trial .logo {
+  .online .logo {
     margin-right: 6px;
   }
-  .trial .trialBadge {
-    background: #f8c66e;
-    color: #193e33;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 8px;
-    white-space: nowrap;
-    margin-right: clamp(8px, 2vw, 36px);
-  }
-  .trial header .restart {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid #ffffff50;
-    min-height: 44px;
-  }
-  .restart svg {
-    width: 17px;
-    height: 17px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .trial main > section {
+  .online main > section {
     min-width: 0;
   }
-  .trialInfo {
-    color: #486257;
-    margin-top: 2px;
-    font-size: 14px;
-    line-height: 1.6;
-  }
-  .trialHint {
-    padding: 12px 15px;
-    background: #fff0ce;
-    color: #744414;
-    border-radius: 12px;
-  }
-  .trial button:disabled {
+  .online button:disabled {
     cursor: default;
   }
-  .trial :is(button, input, select):focus-visible {
+  .online :is(button, input, select):focus-visible {
     outline: 3px solid #ae6015;
     outline-offset: 2px;
   }
-  .trial header button:focus-visible {
+  .online header button:focus-visible {
     outline-color: #f8c66e;
   }
-  .trial nav button {
+  .online nav button {
     min-height: 44px;
   }
-  .trial .card {
+  .online .card {
     overflow-wrap: anywhere;
   }
-  .trial .card b {
+  .online .card b {
     margin-right: 44px;
   }
-  .trial .card u {
+  .online .card u {
     line-height: 20px;
   }
-  .trial .grid {
+  .online .grid {
     grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
   }
-  .trial input#search {
+  .online input#search {
     border-color: #c5d1c5;
   }
-  .trial .toMenu,
-  .trial .jumpOrder[hidden] {
+  .online .toMenu,
+  .online .jumpOrder[hidden] {
     display: none;
   }
-  .trial .line .row button {
+  .online .line .row button {
     min-height: 40px;
     min-width: 40px;
   }
-  .trial aside article {
+  .online aside article {
     overflow-wrap: anywhere;
   }
-  .trial aside center {
+  .online aside center {
     margin-top: 8vh;
     color: #526e61;
   }
-  .trial aside .emptyLogo {
+  .online aside .emptyLogo {
     width: 136px;
     height: 75px;
   }
-  .trial aside .primary:disabled {
+  .online aside .primary:disabled {
     opacity: 1;
     background: #d9e3dc;
     color: #466356;
   }
-  .trial aside .row > h2 {
+  .online aside .row > h2 {
     font-size: 21px;
   }
-  .trial section > .row h1 {
+  .online main:not(.login) section > .row h1 {
     font-size: 27px;
   }
-  .trial dialog {
+  .online dialog {
     max-height: 92svh;
   }
-  .trial .pick {
+  .online .pick {
     overflow-wrap: anywhere;
   }
-  .trial .pick h2 {
+  .online .pick h2 {
     min-width: 0;
   }
-  .trial .pick + form label:has(input[type="radio"], input[type="checkbox"]) {
+  .online .pick + form label:has(input[type="radio"], input[type="checkbox"]) {
     display: flex;
     align-items: center;
     gap: 9px;
     min-height: 42px;
     margin: 0;
   }
-  .trial input[type="radio"],
-  .trial input[type="checkbox"] {
+  .online input[type="radio"],
+  .online input[type="checkbox"] {
     width: 18px;
     height: 18px;
     flex-shrink: 0;
   }
-  .returnTrial {
-    display: block;
-    text-align: center;
-    color: inherit;
-  }
 }
 @media screen and (max-width: 999px) {
-  .trial header {
+  .online header {
     padding: 8px 16px 10px;
     align-items: center;
     justify-content: flex-start;
     gap: 5px;
   }
-  .trial header .logo {
+  .online header [data-a="out"] {
+    margin-left: auto;
+  }
+  .online header .logo {
     margin-right: 2px;
   }
-  .trial header span {
+  .online header span {
     display: block;
   }
-  .trial header button:not(.restart) {
+  .online header button:not([data-a="out"]) {
     flex: 1 0 auto;
     text-align: center;
     padding: 8px;
     order: 2;
   }
-  .trial header::after {
+  .online header::after {
     content: "";
     flex-basis: 100%;
     order: 1;
   }
-  .trial .restart {
-    margin-left: auto;
-    font-size: 13px;
-    padding: 8px 10px;
-  }
-  .trial .grid {
+  .online .grid {
     grid-template-columns: repeat(auto-fill, minmax(min(160px, 45%), 1fr));
     gap: 12px;
     padding-bottom: 88px;
   }
-  .trial .card strong {
+  .online .card strong {
     font-size: 15px;
   }
-  .trial .card b {
+  .online .card b {
     font-size: 14px;
     margin-right: 36px;
   }
-  .trial .card u {
+  .online .card u {
     right: 7px;
     padding: 4px 6px;
   }
-  .trial .jumpOrder:not([hidden]) {
+  .online .jumpOrder:not([hidden]) {
     display: block;
     position: fixed;
     bottom: max(14px, env(safe-area-inset-bottom));
@@ -1284,7 +1279,7 @@ button:disabled {
     border: 1px solid #ffffff66;
     border-radius: 16px;
   }
-  .trial .toMenu {
+  .online .toMenu {
     display: block;
     text-align: left;
     align-self: flex-start;
@@ -1292,72 +1287,61 @@ button:disabled {
     min-height: 44px;
     margin-bottom: 10px;
   }
-  .trial main:not(.reviewOrder) > aside,
-  .trial main.reviewOrder > section {
+  .online main:not(.reviewOrder) > aside,
+  .online main.reviewOrder > section {
     display: none;
   }
-  .trial main.reviewOrder > aside {
+  .online main.reviewOrder > aside {
     min-height: calc(100svh - 115px);
   }
-  .trial main.reviewOrder article {
+  .online main.reviewOrder article {
     overflow: visible;
   }
-  .trial input,
-  .trial select {
+  .online input,
+  .online select {
     font-size: 16px;
   }
-  .trial .trialInfo {
-    font-size: 13px;
-    margin-top: 10px;
-  }
-  .trial section > .row h1 {
+  .online main:not(.login) section > .row h1 {
     margin: 0;
     font-size: 23px;
   }
-  .trial section > nav {
+  .online section > nav {
     margin: 14px 0 18px;
   }
-  .trial section > nav button {
+  .online section > nav button {
     font-size: 13px;
     padding-inline: 11px;
   }
-  .trial .ticket .line .row {
+  .online .ticket .line .row {
     gap: 6px;
   }
-  .trial dialog .close {
+  .online dialog .close {
     min-width: 44px;
     min-height: 44px;
   }
 }
 @media screen and (max-width: 540px) {
-  .trial header {
+  .online header {
     gap: 3px;
     padding: 6px 10px 8px;
   }
-  .trial header .trialBadge {
-    font-size: 11px;
-    margin-right: 0;
-  }
-  .trial header button:not(.restart) {
+  .online header button:not([data-a="out"]) {
     padding-inline: 3px;
     font-size: 12px;
   }
-  .trial header .logo img {
+  .online header .logo img {
     width: 80px;
   }
-  .trial header .restart {
-    font-size: 12px;
-  }
-  .trial .grid {
+  .online .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .trial .pick img {
+  .online .pick img {
     width: 72px;
   }
-  .trial .pick h2 {
+  .online .pick h2 {
     font-size: 19px;
   }
-  .trial .line .row {
+  .online .line .row {
     gap: 7px;
     flex-wrap: wrap;
   }

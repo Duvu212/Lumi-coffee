@@ -1,17 +1,15 @@
 # Lumi Coffee • Quầy 01
 
 
-## Chia sẻ quầy dùng thử
+## Đăng nhập quầy Lumi Coffee
 
-Mở **[Lumi Coffee trên Vercel](https://lumi-coffee-mu.vercel.app/)**. Không cần đăng ký. Mỗi hồ sơ trình duyệt có một quầy riêng, bắt đầu với 33 món và 3 đơn mẫu. Có thể thử chọn món, đổi thẻ, thanh toán mô phỏng, in phiếu mẫu, xử lý đơn, sửa menu và xem doanh thu. Nút **Khôi phục mẫu** chỉ đặt lại dữ liệu dùng thử trên trình duyệt hiện tại sau khi xác nhận.
+Mở **[Lumi Coffee](https://lumi-coffee-mu.vercel.app/)**. Trang vào thẳng màn hình đăng nhập khi chưa có phiên hợp lệ. Mọi đơn và doanh thu của quầy trực tuyến đều lấy từ Turso. Trình duyệt không tự nhập các đơn từng lưu riêng trên máy.
 
-Chế độ này chỉ tải thực đơn mẫu từ `/api/demo`. Đơn nháp, hóa đơn và thay đổi được lưu trong IndexedDB của trình duyệt. Các tab cùng hồ sơ dùng chung dữ liệu. Đổi máy, đổi trình duyệt hoặc xóa dữ liệu trang sẽ bắt đầu lại từ mẫu. Cửa sổ riêng tư có thể xóa dữ liệu khi đóng. Không nhập thông tin thật và không dùng phiếu mẫu để thu tiền.
+Khi mở quầy mới, chủ quán điền Gmail, mật khẩu riêng của Lumi (10–128 ký tự) và mã kích hoạt một lần. Tuyệt đối không dùng mật khẩu Google. Sau khi tạo tài khoản, đăng nhập bằng Gmail và mật khẩu Lumi. Nếu có dữ liệu trên máy và cần chuyển lên, thực hiện chuyển trước khi tạo tài khoản.
 
-Trên máy phát triển, chạy `npm start` rồi mở `http://127.0.0.1:3400/?demo=1` để thử. Địa chỉ gốc trên máy vẫn là quầy SQLite như cũ.
+Mã kích hoạt của lần triển khai đầu chỉ dùng được trên tên miền Production được chỉ định, trước hạn và khi quầy chưa có Admin. Cấu hình Git chỉ chứa giá trị băm SHA-256 của mã ngẫu nhiên. Không đưa mã gốc hoặc mật khẩu lên GitHub. Khi cần cấp lại mã trước lần đăng ký đầu tiên, đặt `LUMI_SETUP_KEY` riêng trong Production trên Vercel rồi triển khai lại. Khóa này được ưu tiên và không thể dùng để thay tài khoản đã tạo.
 
-## Quầy thật dùng chung dữ liệu qua Vercel
-
-Trên tên miền `.vercel.app`, đường dẫn `/?quay=1` mở quầy có xác thực. Quầy này vẫn cần thiết lập riêng như dưới đây. Dữ liệu dùng thử không chuyển sang quầy thật.
+## Dùng nhiều máy qua Vercel
 
 Quầy trực tuyến dùng một tên miền HTTPS của dự án Vercel và một cơ sở dữ liệu Turso. Sau khi triển khai, các máy đăng nhập bằng cùng tài khoản Admin. Không cần để máy đầu tiên chạy. Mỗi thiết bị có phiên đăng nhập riêng. Đăng xuất trên máy công cộng khi xem xong.
 

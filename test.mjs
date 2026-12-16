@@ -1,5 +1,4 @@
 import test from "node:test";
-import { menuSeed } from "./menu-seed.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
@@ -27,10 +26,7 @@ test("Chỉ mở quầy thu ngân, kiểm tra thực đơn, thanh toán và doan
       pos.headers.get("content-security-policy"),
       "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
     );
-    const demo = await fetch(origin + "/api/demo");
-    assert.equal(demo.status, 200);
-    assert.equal(demo.headers.get("set-cookie"), null);
-    assert.deepEqual(await demo.json(), menuSeed);
+    assert.equal((await fetch(origin + "/api/demo")).status, 401);
     for (const path of ["/display", "/catalog", "/catalog.json"]) {
       assert.equal((await fetch(origin + path)).status, 404);
     }
@@ -151,6 +147,12 @@ test("Quầy không có nút hay cửa sổ chia sẻ và dùng đúng chữ ti�
   assert.doesNotMatch(js, /Màn hình khách|LumiGuest|openCafe|btn\("display"/);
   assert.match(js, /Đăng nhập tại quầy/);
   assert.match(js, /Đơn tại quầy/);
+});
+test("Luôn mở form đăng nhập, không mở quầy công khai qua tham số URL", () => {
+  const js = readFileSync("public/app.js", "utf8");
+  assert.match(js, /className = "login opened"/);
+  assert.match(js, /await api\("state"\)/);
+  assert.doesNotMatch(js, /Dùng thử|Khôi phục mẫu|trialRequest|api\/demo|location\.search|indexedDB/i);
 });
 test("HTML và JS không chứa CSS, script hoặc trình xử lý nội tuyến", () => {
   const html = readFileSync("public/index.html", "utf8");

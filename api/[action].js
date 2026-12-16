@@ -1,6 +1,5 @@
 import { runCounter } from "../counter.mjs";
 import { tursoStore } from "../turso.mjs";
-import { menuSeed } from "../menu-seed.mjs";
 
 let ready;
 function reject(status, message) {
@@ -43,9 +42,6 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   try {
-    // Chỉ trả thực đơn mẫu trong repo. Không khởi tạo hoặc truy vấn quầy thật.
-    if (req.method === "GET" && req.url.split("?")[0] === "/api/demo")
-      return res.end(JSON.stringify(menuSeed));
     if (process.env.VERCEL_ENV === "preview")
       reject(403, "Chỉ dùng địa chỉ chính thức của quầy.");
     const path = new URL(req.url, "https://localhost").pathname.match(

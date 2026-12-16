@@ -1,6 +1,7 @@
 // Chạy driver HTTP với SQLite thật trong RAM, kể cả bước chuyển tiếp baton.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { checkCounter, productionURL } from "./deploy.mjs";
 
@@ -119,6 +120,7 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
   process.env.VERCEL_ENV = "production";
   delete process.env.TURSO_AUTH_TOKEN;
   delete process.env.LUMI_SETUP_KEY;
+  delete process.env.LUMI_SETUP_SHA256;
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const origin = "http://127.0.0.1:" + server.address().port;
@@ -149,23 +151,42 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
   }
   const a = device(),
     b = device();
-  const samples = await a("demo");
-  assert.equal(samples.length, 33);
-  assert.equal(samples[0].price, 22000);
-  assert.equal(sql.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table'").get().n, 0);
   await a("state", undefined, 503);
   process.env.TURSO_DATABASE_URL = "libsql://fake.turso.io";
   process.env.TURSO_AUTH_TOKEN = "test-only";
   await a("state", undefined, 503);
-  const setupKey = (process.env.LUMI_SETUP_KEY = "test-local-setup-secret-123");
+  const setupKey = randomBytes(24).toString("base64url");
+  const hash = createHash("sha256").update(setupKey).digest("hex");
+  process.env.LUMI_SETUP_SHA256 = hash;
+  process.env.LUMI_SETUP_HOST = "wrong.example";
+  process.env.LUMI_SETUP_EXPIRES = new Date(Date.now()+60000).toISOString();
+  await a("state", undefined, 503);
+  process.env.LUMI_SETUP_HOST = new URL(origin).host;
+  process.env.LUMI_SETUP_EXPIRES = new Date(0).toISOString();
+  await a("state", undefined, 503);
+  process.env.LUMI_SETUP_EXPIRES = new Date(Date.now()+60000).toISOString();
+  process.env.VERCEL_ENV = "preview";
+  await a("state", undefined, 403);
+  process.env.VERCEL_ENV = "production";
+  await a("demo", undefined, 401);
+  await b("pay", {}, 401);
   const admin = { email: "test.lumi@gmail.com", password: "OnlyLocalTest!" };
   await a("login", admin, 403);
+  await a("login", {...admin, setupKey:hash}, 403);
+  process.env.LUMI_SETUP_KEY = "test-local-setup-secret-123";
+  await a("login", {...admin, setupKey}, 403);
+  delete process.env.LUMI_SETUP_KEY;
   await a("login", { ...admin, setupKey }, 403, {
     origin: "https://example.org",
   });
   assert.deepEqual(await a("state"), { setup: true, cloud: true });
   await a("login", { ...admin, setupKey });
-  delete process.env.LUMI_SETUP_KEY;
+  await b("login", { ...admin, setupKey }, 409);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM sales").get().n, 0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM users").get().n, 1);
+  delete process.env.LUMI_SETUP_HOST;
+  delete process.env.LUMI_SETUP_SHA256;
+  delete process.env.LUMI_SETUP_EXPIRES;
   assert.deepEqual(await b("state"), { setup: false, cloud: true });
   await b("history", undefined, 401);
   await b("login", admin);
@@ -178,8 +199,6 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
     price: 27500,
   });
   assert.equal((await b("state")).menu[0].price, 27500);
-  assert.deepEqual(await a("demo"), samples);
-  assert.deepEqual(await device()("demo"), samples);
   const photo = "photo?id=" + list[0].photo;
   assert.deepEqual(await b(photo), image);
   await device()(photo, undefined, 401);

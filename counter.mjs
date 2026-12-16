@@ -80,9 +80,31 @@ const check = (ok, msg = "Dữ liệu chưa hợp lệ") => {
   if (!ok) fail(400, msg);
 };
 
+// Khóa do chủ quán cấu hình luôn ưu tiên. Lời mời chỉ chứa bản băm của
+// mã ngẫu nhiên 192 bit và chỉ có hiệu lực trên đúng tên miền Production.
+function setupDigest(req) {
+  const {
+    LUMI_SETUP_KEY: key,
+    LUMI_SETUP_HOST: host,
+    LUMI_SETUP_SHA256: hash,
+    LUMI_SETUP_EXPIRES: expires,
+    VERCEL_ENV,
+  } = process.env;
+  if (key !== undefined)
+    return key.length >= 20 && key.length <= 256 ? digest(key) : null;
+  if (
+    VERCEL_ENV !== "production" ||
+    !host ||
+    req.headers.host !== host ||
+    !(Date.parse(expires) > Date.now()) ||
+    !/^[a-f0-9]{64}$/.test(hash || "")
+  )
+    return null;
+  return hash;
+}
+
 export async function runCounter(req, res, path, b, store) {
   const { db, transaction, snapshot, cloud } = store;
-  const setupKey = cloud ? process.env.LUMI_SETUP_KEY : null;
   const post = req.method === "POST";
   const cookie = (value, age) =>
     cookieName +
@@ -185,27 +207,24 @@ export async function runCounter(req, res, path, b, store) {
     return existing;
   }
 
-  function validKey() {
-    return (
-      typeof setupKey === "string" &&
-      setupKey.length >= 20 &&
-      setupKey.length <= 256
-    );
-  }
   async function login(req, res, b) {
     const email = gmail(b.email);
     if (!(await admin())) {
       await rateLimit(req);
-      if (
-        cloud &&
-        (!validKey() ||
+      if (cloud) {
+        const expected = setupDigest(req);
+        if (
+          !expected ||
           typeof b.setupKey !== "string" ||
+          b.setupKey.length < 20 ||
+          b.setupKey.length > 256 ||
           !timingSafeEqual(
-            Buffer.from(digest(setupKey)),
-            Buffer.from(digest(b.setupKey)),
-          ))
-      )
-        fail(403, "Mã tạo Admin chưa đúng.");
+            Buffer.from(expected, "hex"),
+            Buffer.from(digest(b.setupKey), "hex"),
+          )
+        )
+          fail(403, "Mã kích hoạt không đúng hoặc đã hết hạn.");
+      }
       const encoded = await encodePassword(b.password);
       return transaction(async () => {
         check(!(await admin()), "Quầy đã có Admin. Hãy đăng nhập lại.");
@@ -218,6 +237,8 @@ export async function runCounter(req, res, path, b, store) {
         return {};
       });
     }
+    if (cloud && b.setupKey !== undefined)
+      fail(409, "Quầy đã có tài khoản. Tải lại trang để đăng nhập.");
     const existing = await verifyPassword(req, email, b.password);
     return transaction(async () => {
       const current = await db
@@ -491,10 +512,10 @@ export async function runCounter(req, res, path, b, store) {
   if (path === "state") {
     if (!user) {
       const setup = !(await admin());
-      if (setup && cloud && !validKey())
+      if (setup && cloud && !setupDigest(req))
         fail(
           503,
-          "Chưa cấp mã tạo Admin. Hãy đặt LUMI_SETUP_KEY trên Vercel rồi triển khai lại.",
+          "Mã kích hoạt chưa được cấp hoặc đã hết hạn. Chủ quán cần đặt LUMI_SETUP_KEY trên Vercel rồi triển khai lại.",
         );
       return cloud ? { setup, cloud: true } : { setup };
     }

@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
+  "env": {
+    "LUMI_SETUP_HOST": "lumi-coffee-mu.vercel.app",
+    "LUMI_SETUP_EXPIRES": "2026-12-17T23:59:59+07:00",
+    "LUMI_SETUP_SHA256": "71863c864f2b009b5afecf25deaf6636db6f6c0c6221137066071032fb82d3e8"
+  },
   "regions": ["sin1"],
   "headers": [
     {
