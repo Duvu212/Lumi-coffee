@@ -152,7 +152,10 @@ test("Luôn mở form đăng nhập, không mở quầy công khai qua tham số
   const js = readFileSync("public/app.js", "utf8");
   assert.match(js, /className = "login opened"/);
   assert.match(js, /await api\("state"\)/);
-  assert.doesNotMatch(js, /Dùng thử|Khôi phục mẫu|trialRequest|api\/demo|location\.search|indexedDB/i);
+  assert.doesNotMatch(
+    js,
+    /Dùng thử|Khôi phục mẫu|trialRequest|api\/demo|location\.search|indexedDB/i,
+  );
 });
 test("HTML và JS không chứa CSS, script hoặc trình xử lý nội tuyến", () => {
   const html = readFileSync("public/index.html", "utf8");
@@ -231,6 +234,74 @@ const saleInput = {
   total: 76000,
   lines: [{ id: "4", variant: 0, extras: ["30"], note: "Ít đá", qty: 2 }],
 };
+
+test("QR riêng dùng đúng tài khoản, cần đăng nhập và có thể chuyển về VietQR tự động", async (t) => {
+  const { call, origin, credentials, cookie, stop, start } = await counter(t);
+  const account = { bank: "Lumi Test", owner: "LUMI", account: "001234567" };
+  const payment = { ...saleInput, method: "Chuyển khoản" };
+  const file = readFileSync("public/assets/lumi.png");
+  const qrImage = "data:image/png;base64," + file.toString("base64");
+  await call("bank", { ...account, qrImage }, 401);
+  await call("login", credentials);
+  await call("bank", account, 400);
+  await call(
+    "bank",
+    { ...account, qrImage: "data:image/svg+xml;base64,AAAA" },
+    400,
+  );
+  await call(
+    "bank",
+    { ...account, qrImage: "data:image/png;base64,YWJj" },
+    400,
+  );
+  await call(
+    "bank",
+    {
+      ...account,
+      qrImage:
+        "data:image/png;base64," +
+        Buffer.concat([file.subarray(0, 8), Buffer.alloc(1_500_000)]).toString(
+          "base64",
+        ),
+    },
+    400,
+  );
+  const saved = await call("bank", { ...account, qrImage });
+  assert.match(saved.qrPhoto, /^qr-[a-f0-9]{64}$/);
+  assert.equal(saved.bin, "");
+  await stop();
+  await start();
+  assert.deepEqual((await call("state")).bank, saved);
+  const path = "photo?id=" + saved.qrPhoto;
+  await call(path, undefined, 401, "");
+  assert.equal((await fetch(origin + "/assets/" + saved.qrPhoto)).status, 404);
+  const image = await fetch(origin + "/api/" + path, {
+    headers: { cookie: cookie() },
+  });
+  assert.equal(image.headers.get("content-type"), "image/png");
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), file);
+  await call("bank", { ...account, previousBank: {}, qrImage: null }, 409);
+  await call("bank", { ...account, account: "009876543" }, 400);
+  await call("bank", { ...account, qrImage: null }, 400);
+  assert.deepEqual(await call("bank", account), saved);
+  const preview = await call("show", payment);
+  assert.deepEqual(preview.bank, saved);
+  assert.equal(preview.qr, undefined);
+  assert.equal(preview.total, saleInput.total);
+  const sale = await call("pay", payment);
+  assert.equal(sale.bank, undefined);
+  assert.equal(sale.qr, undefined);
+  assert.equal(sale.total, saleInput.total);
+  const auto = await call("bank", { ...account, bin: "970422", qrImage: null });
+  assert.equal(auto.qrPhoto, undefined);
+  await call(path, undefined, 404);
+  const next = await call("show", {
+    ...payment,
+    ref: "LUMI000000000002",
+    table: "06",
+  });
+  assert.ok(next.qr.length > 0);
+});
 
 test("Nháp lưu qua khởi động lại, chống ghi đè và chỉ thu một lần", async (t) => {
   const { call, stop, start, credentials } = await counter(t);

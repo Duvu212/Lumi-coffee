@@ -9,6 +9,15 @@ Khi mở quầy mới, chủ quán điền Gmail, mật khẩu riêng của Lumi
 
 Mã kích hoạt của lần triển khai đầu chỉ dùng được trên tên miền Production được chỉ định, trước hạn và khi quầy chưa có Admin. Cấu hình Git chỉ chứa giá trị băm SHA-256 của mã ngẫu nhiên. Không đưa mã gốc hoặc mật khẩu lên GitHub. Khi cần cấp lại mã trước lần đăng ký đầu tiên, đặt `LUMI_SETUP_KEY` riêng trong Production trên Vercel rồi triển khai lại. Khóa này được ưu tiên và không thể dùng để thay tài khoản đã tạo.
 
+### Nhận chuyển khoản tại quầy
+
+Vào **Ngân hàng**, nhập ngân hàng, số tài khoản và chủ tài khoản. Có hai cách hiện QR khi bấm **Thanh toán → Chuyển khoản**.
+
+- **Tải ảnh QR** để dùng mã cố định từ ứng dụng ngân hàng (PNG, JPG hoặc WebP tối đa 5 MB). Chọn ảnh rõ, đủ bốn góc, không gắn sẵn số tiền. BIN có thể để trống. Quét thử ảnh xem trước, đối chiếu ngân hàng, chủ tài khoản và số tài khoản rồi chọn **Lưu thông tin**. Các máy cùng quầy sẽ thấy mã khi mở lại bước thanh toán. Khi đổi tài khoản, hãy thay hoặc gỡ ảnh cũ.
+- **QR tự động** dùng BIN NAPAS 6 chữ số và số tài khoản. Nếu đang dùng ảnh riêng, bấm **Gỡ ảnh**, kiểm tra BIN rồi lưu. Quầy tự tạo QR kèm số tiền và mã đơn.
+
+Bấm vào mã để phóng to. Ảnh tải lên không tự thay đổi theo đơn và quầy không xác minh được nội dung trong ảnh. Nhắc khách kiểm tra người nhận, số tiền và nội dung chuyển khoản. Chỉ xác nhận khi tài khoản của quán đã nhận được tiền.
+
 ## Dùng nhiều máy qua Vercel
 
 Quầy trực tuyến dùng một tên miền HTTPS của dự án Vercel và một cơ sở dữ liệu Turso. Sau khi triển khai, các máy đăng nhập bằng cùng tài khoản Admin. Không cần để máy đầu tiên chạy. Mỗi thiết bị có phiên đăng nhập riêng. Đăng xuất trên máy công cộng khi xem xong.
@@ -41,7 +50,7 @@ Trong thư mục đã liên kết Vercel, chạy `npm run deploy -- --check`. L�
 3. Mở http://127.0.0.1:3400 bằng Chrome hoặc Edge. Lần đầu tạo một Admin bằng địa chỉ Gmail và mật khẩu riêng tối thiểu 10 ký tự. Gmail là tên tài khoản nội bộ, chưa có xác minh Google hoặc khôi phục qua email. Không dùng mật khẩu Gmail. Giữ cửa sổ máy chủ mở trong ca bán hàng.
 4. Dùng Thực đơn để sửa giá gợi ý trước khi bán, thay ảnh minh họa hoặc bỏ chọn Đang bán để ẩn món. Latte và Cappuccino bật sẵn. Các lựa chọn ngăn bằng dấu phẩy, ví dụ Dĩa vừa,Dĩa lớn +15000. Các lựa chọn không ghi phụ thu dùng giá gốc. Topping là một nhóm riêng có thể chỉnh giá.
 5. Chọn món, vị, topping, ghi chú và số lượng. Chọn Tại quán hoặc Mang đi → Thanh toán. Đóng hộp thanh toán để sửa. Quầy tự lưu một đơn nháp chung vào SQLite từ khi thêm món đầu tiên. Chờ dòng **Đã lưu đơn nháp** trước khi đóng trang.
-6. Tiền mặt mặc định bằng tổng đơn. Nhập tiền thực nhận để tính tiền thừa. Với chuyển khoản, vào Ngân hàng trước, nhập tên ngân hàng, mã BIN NAPAS 6 số do ngân hàng cung cấp, số tài khoản và tên chủ tài khoản. QR tạo cục bộ từ BIN và số tài khoản. Tên hiển thị do bạn nhập. Quét thử, đối chiếu người nhận và số tiền trên ứng dụng ngân hàng trước khi sử dụng. Việc ẩn QR không vô hiệu hóa ảnh QR đã lưu.
+6. Tiền mặt mặc định bằng tổng đơn. Nhập tiền thực nhận để tính tiền thừa. Với chuyển khoản, xem mục **Nhận chuyển khoản tại quầy**. Gỡ QR khỏi quầy không vô hiệu hóa các bản ảnh đã lưu.
 7. Chỉ xác nhận sau khi đã thu tiền hoặc kiểm tra báo có. Không tự đồng bộ ngân hàng. Nút xác nhận ghi doanh thu ngay. Có thể hủy đơn trong Đơn hàng, cần tự hoàn tiền nếu đã thu. Vào Doanh thu → chọn ngày → chọn đơn để in lại. Máy in nhiệt chọn khổ 80 mm, tắt đầu và chân trang trình duyệt, thử tỷ lệ 100%. Phiếu bán hàng nội bộ, chưa tích hợp hóa đơn điện tử.
 8. Chọn **Cài đặt → Sao lưu dữ liệu**, chép bản sao sang nơi riêng tư rồi đăng xuất cuối ca. Dữ liệu SQLite lưu tại máy, không mã hóa riêng. Giới hạn quyền truy cập Windows và không gửi thư mục data cho người khác.
 

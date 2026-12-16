@@ -627,24 +627,191 @@ function lines(o) {
     "</h2></div>"
   );
 }
-function qr(o) {
-  if (!o.qr) return "";
-  const b = o.bank;
+// Vẽ ảnh xem trước bằng canvas để không cần mở quyền data: hoặc blob: trong CSP.
+async function prepareQr(file) {
+  if (
+    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+    !file.size ||
+    file.size > 5_000_000
+  )
+    throw Error("Chọn ảnh PNG, JPG hoặc WebP, tối đa 5 MB.");
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw Error("Không đọc được ảnh. Hãy chọn lại ảnh QR từ ngân hàng.");
+  }
+  const canvas = document.createElement("canvas");
+  try {
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    if (Math.min(canvas.width, canvas.height) < 100)
+      throw Error("Ảnh quá nhỏ. Hãy chọn mã QR rõ nét, đủ bốn góc.");
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap.close();
+  }
+  let image = canvas.toDataURL("image/png");
+  if (image.length > 2_000_000) image = canvas.toDataURL("image/jpeg", 0.95);
+  if (image.length > 2_000_000 || image === "data:,")
+    throw Error("Ảnh quá lớn. Hãy cắt gọn vùng chứa QR rồi tải lại.");
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "Xem trước mã QR nhận tiền");
+  return { image, canvas };
+}
+function qrImage(id) {
   return (
-    "<center><canvas></canvas><strong>" +
-    esc(b.owner) +
-    "</strong><p>" +
+    '<img alt="Mã QR nhận tiền của quán" src="/api/photo?id=' +
+    encodeURIComponent(id) +
+    '">'
+  );
+}
+
+function bankForm() {
+  let pendingImage;
+  const previousBank = bank;
+  form(
+    '<h2>Tài khoản nhận tiền</h2><div class="bankGrid"><div>' +
+      field("Ngân hàng", "bank", bank.bank, "required maxlength=50") +
+      field(
+        "BIN ngân hàng",
+        "bin",
+        bank.bin,
+        'inputmode=numeric pattern="[0-9]{6}" maxlength=6 placeholder="6 chữ số" aria-describedby="binHint"',
+      ) +
+      '<small id="binHint"></small>' +
+      field(
+        "Số tài khoản",
+        "account",
+        bank.account,
+        'required inputmode=numeric pattern="[0-9]{4,19}" minlength=4 maxlength=19',
+      ) +
+      field("Chủ tài khoản", "owner", bank.owner, "required maxlength=60") +
+      '</div><div class="bankQr"><strong>QR nhận tiền</strong>' +
+      '<div id="qrPreview"></div><input id="qrFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>' +
+      '<div class="qrActions">' +
+      btn("pickQr", "Tải ảnh QR", "move") +
+      btn("removeQr", "Gỡ ảnh", "red") +
+      "</div>" +
+      "<small>PNG, JPG hoặc WebP · Tối đa 5 MB</small></div></div>" +
+      '<p id="qrAdvice"></p>',
+    "Lưu thông tin",
+    async (d) => {
+      const result = await api("bank", {
+        ...d,
+        previousBank,
+        qrImage: pendingImage,
+      });
+      bank = result;
+      if (editor.isConnected && dlg.open) dlg.close();
+    },
+  );
+  const editor = dlg.querySelector("form");
+  const preview = $("#qrPreview"),
+    file = $("#qrFile"),
+    pick = $('[data-a="pickQr"]'),
+    remove = $('[data-a="removeQr"]'),
+    submit = editor.querySelector(".primary"),
+    error = editor.querySelector('[role="alert"]');
+  function display(canvas) {
+    const custom =
+      !!canvas || (pendingImage === undefined && !!previousBank.qrPhoto);
+    if (canvas) preview.replaceChildren(canvas);
+    else if (custom) {
+      preview.innerHTML = qrImage(previousBank.qrPhoto);
+      preview.querySelector("img").onerror = () => {
+        preview.textContent = "Không tải được QR. Hãy mở lại quầy để kiểm tra.";
+      };
+    } else {
+      preview.innerHTML =
+        '<svg aria-hidden="true" viewBox="0 0 32 32"><path d="M3 3h10v10H3zM19 3h10v10H19zM3 19h10v10H3zM19 18v5h5v6M29 28v1M28 18v3M19 28v1M8 8v.1M24 8v.1M8 24v.1"/></svg><b>QR tự động theo đơn</b><small>Hoặc tải mã nhận tiền của quán</small>';
+    }
+    remove.hidden = !custom;
+    pick.textContent = custom ? "Thay ảnh QR" : "Tải ảnh QR";
+    editor.elements.bin.required = !custom;
+    $("#binHint").textContent = custom
+      ? "Có thể để trống khi dùng ảnh QR."
+      : "Dùng để tạo mã QR theo từng đơn.";
+    $("#qrAdvice").textContent = custom
+      ? "Chọn mã nhận tiền để trống số tiền. Quét thử và đối chiếu ngân hàng, tên và số tài khoản trước khi lưu."
+      : "QR tự động chứa số tiền và nội dung đơn. Kiểm tra đúng mã BIN và người nhận trước khi bán.";
+  }
+  pick.onclick = () => file.click();
+  remove.onclick = () => {
+    pendingImage = null;
+    error.textContent = "";
+    display();
+  };
+  file.onchange = async () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    file.value = "";
+    error.textContent = "";
+    pick.disabled = remove.disabled = submit.disabled = true;
+    try {
+      const { image, canvas } = await prepareQr(selected);
+      if (!editor.isConnected) return;
+      pendingImage = image;
+      display(canvas);
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      pick.disabled = remove.disabled = submit.disabled = false;
+    }
+  };
+  display();
+}
+
+function qr(o) {
+  const b = o.bank;
+  const picture = b.qrPhoto
+    ? qrImage(b.qrPhoto)
+    : '<canvas role="img" aria-label="Mã QR chuyển khoản theo đơn"></canvas>';
+  return (
+    '<div class="transferGrid"><div class="scanCode">' +
+    '<button type="button" id="zoomQr" aria-expanded="false">' +
+    picture +
+    "<span>Phóng to QR</span></button></div>" +
+    "<dl><dt>Ngân hàng</dt><dd>" +
     esc(b.bank) +
-    " · " +
+    '</dd><dt>Số tài khoản</dt><dd class="accountNumber">' +
     esc(b.account) +
-    "</p>" +
-    o.ref +
-    "</center>"
+    "</dd><dt>Chủ tài khoản</dt><dd>" +
+    esc(b.owner) +
+    "</dd><dt>Nội dung chuyển khoản</dt><dd>" +
+    esc(o.ref) +
+    "</dd></dl></div>" +
+    (b.qrPhoto
+      ? '<p class="qrNote">Ảnh QR cố định. Kiểm tra số tiền <b>' +
+        money(o.total) +
+        "</b> và nhập nội dung chuyển khoản nếu còn trống.</p>"
+      : "") +
+    '<p class="bankCheck">Chỉ xác nhận khi đã thấy tiền vào tài khoản.</p>'
   );
 }
 function draw(o) {
-  if (!o.qr) return;
-  const c = $("canvas");
+  if (!o.bank) return;
+  const zoom = $("#zoomQr");
+  zoom.onclick = () => {
+    const expanded = zoom.getAttribute("aria-expanded") !== "true";
+    zoom.setAttribute("aria-expanded", String(expanded));
+    zoom.querySelector("span").textContent = expanded
+      ? "Thu nhỏ QR"
+      : "Phóng to QR";
+    dlg.scrollTop = 0;
+  };
+  if (o.bank.qrPhoto) {
+    zoom.querySelector("img").onerror = () => {
+      zoom.parentElement.textContent =
+        "Không tải được QR. Kiểm tra kết nối và mở lại thanh toán.";
+    };
+    return;
+  }
+  const c = zoom.querySelector("canvas");
   c.width = c.height = (o.qr.length + 8) * 7;
   const ctx = c.getContext("2d");
   ctx.fillStyle = "white";
@@ -699,8 +866,8 @@ async function checkout(method) {
         .map((m) => btn("pay:" + m, m, m === method ? "on" : ""))
         .join("") +
       "</nav>" +
-      (o.qr
-        ? qr(o) + "<p>Kiểm tra báo có trên ứng dụng ngân hàng.</p>"
+      (o.bank
+        ? qr(o)
         : field("Khách đưa (đ)", "cash", o.total, "type=number min=0") +
           '<h3 id="change"></h3>') +
       btn("confirm", "Xác nhận đã nhận tiền", "primary"),
@@ -1056,20 +1223,7 @@ document.onclick = async (e) => {
       passwordForm();
       break;
     case "settings":
-      form(
-        "<h2>Tài khoản nhận tiền</h2>" +
-          field("Ngân hàng", "bank", bank.bank) +
-          field("BIN ngân hàng (6 chữ số)", "bin", bank.bin) +
-          field("Số tài khoản", "account", bank.account) +
-          field("Chủ tài khoản", "owner", bank.owner) +
-          "<p>Quét thử và kiểm tra đúng người nhận trước khi bán.</p>",
-        "Lưu thông tin",
-        async (d) => {
-          await api("bank", d);
-          bank = d;
-          dlg.close();
-        },
-      );
+      bankForm();
       break;
     case "out":
       if (

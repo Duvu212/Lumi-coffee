@@ -478,9 +478,9 @@ export async function runCounter(req, res, path, b, store) {
     check(order.total === b.total, "Giá đã đổi, hãy tải lại và nhập lại đơn");
     if (order.method === "Chuyển khoản") {
       const config = bank();
-      check(config.bin, "Hãy cài đặt ngân hàng trước");
+      check(config.bin || config.qrPhoto, "Hãy cài đặt ngân hàng trước");
       if (!pay) {
-        order.qr = makeQR(config, order.total, order.ref);
+        if (!config.qrPhoto) order.qr = makeQR(config, order.total, order.ref);
         order.bank = config;
       }
     }
@@ -537,7 +537,11 @@ export async function runCounter(req, res, path, b, store) {
     );
   if (path === "photo" && !post) {
     const id = new URL(req.url, "http://localhost").searchParams.get("id");
-    check(/^[a-f0-9]{64}$/.test(id));
+    check(/^(?:qr-)?[a-f0-9]{64}$/.test(id));
+    if (id.startsWith("qr-")) {
+      await readSettings();
+      if (id !== bank().qrPhoto) fail(404, "Ảnh QR đã thay đổi.");
+    }
     const photo = await db
       .prepare("SELECT mime,bytes FROM photos WHERE id=?")
       .get(id);
@@ -623,24 +627,54 @@ export async function runCounter(req, res, path, b, store) {
       check(result.changes, "Đơn đã thay đổi. Mở lại danh sách để kiểm tra.");
       return {};
     }
-    if (path === "bank") {
-      check(
-        /^\d{6}$/.test(b.bin) &&
-          /^\d{4,19}$/.test(b.account) &&
-          text(b.owner, 60) &&
-          text(b.bank, 50),
-        "Kiểm tra BIN 6 số, số tài khoản và tên",
-      );
-      await put("bank", {
-        bank: b.bank.trim(),
-        owner: b.owner.trim(),
-        bin: String(b.bin),
-        account: String(b.account),
-      });
-      return {};
-    }
+    if (path === "bank") return saveBank(b);
     fail(404, "Không tìm thấy");
   });
+  async function saveBank(b) {
+    const old = bank();
+    const fields = ["bank", "owner", "account", "bin", "qrPhoto"];
+    if (b.previousBank && fields.some((k) => b.previousBank[k] !== old[k]))
+      fail(
+        409,
+        "Tài khoản nhận tiền đã được sửa trên máy khác. Tải lại trang trước khi lưu.",
+      );
+    check(
+      ["string", "number"].includes(typeof b.account) &&
+        (b.bin == null || ["string", "number"].includes(typeof b.bin)),
+      "Kiểm tra số tài khoản và BIN ngân hàng.",
+    );
+    const next = {
+      bank: text(b.bank, 50),
+      owner: text(b.owner, 60),
+      account: String(b.account ?? "").trim(),
+      bin: String(b.bin ?? "").trim(),
+    };
+    check(
+      next.bank && next.owner && /^\d{4,19}$/.test(next.account),
+      "Kiểm tra ngân hàng, chủ tài khoản và số tài khoản (4–19 chữ số).",
+    );
+    // Không nhận ID ảnh do trình duyệt chỉ định. null là yêu cầu gỡ ảnh.
+    if (b.qrImage === undefined && old.qrPhoto) {
+      check(
+        ["bank", "account", "owner"].every((k) => next[k] === old[k]),
+        "Khi đổi tài khoản nhận tiền, hãy tải ảnh QR mới hoặc gỡ ảnh cũ.",
+      );
+      next.qrPhoto = old.qrPhoto;
+    } else if (b.qrImage != null) {
+      const { mime, bytes } = readPhoto(b.qrImage);
+      // Tách ảnh QR khỏi đường dẫn ảnh thực đơn /assets/<hash> trên máy quầy.
+      next.qrPhoto = "qr-" + digest(bytes);
+      await db
+        .prepare("INSERT OR IGNORE INTO photos VALUES(?,?,?)")
+        .run(next.qrPhoto, mime, bytes);
+    }
+    check(
+      (!next.bin && next.qrPhoto) || /^\d{6}$/.test(next.bin),
+      "Nhập BIN ngân hàng gồm 6 chữ số để tự tạo QR hoặc tải ảnh QR.",
+    );
+    await put("bank", next);
+    return next;
+  }
   async function editProduct(b) {
     const list = menu(),
       old = list.find((p) => p.id === b.id);

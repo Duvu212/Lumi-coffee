@@ -12,6 +12,17 @@ const folder = resolve(
     fileURLToPath(new URL("./data/", import.meta.url)),
 );
 
+function photoIds(menu, bank) {
+  const ids = new Set(
+    JSON.parse(menu || "[]")
+      .map((p) => p.photo)
+      .filter((id) => typeof id === "string"),
+  );
+  const qrPhoto = JSON.parse(bank || "{}").qrPhoto;
+  if (qrPhoto) ids.add(qrPhoto);
+  return ids;
+}
+
 export async function migrate(source, remote) {
   const local = new DatabaseSync(source, { readOnly: true });
   try {
@@ -83,15 +94,13 @@ export async function migrate(source, remote) {
       }
       if (part.length) await db.batch(part);
       const photos = local.prepare("SELECT mime,bytes FROM photos WHERE id=?");
-      const ids = new Set(
-        JSON.parse(settings.get("counterMenu") || "[]")
-          .map((p) => p.photo)
-          .filter((v) => typeof v === "string"),
-      );
+      const ids = photoIds(settings.get("counterMenu"), settings.get("bank"));
       for (const id of ids) {
         const pic = photos.get(id);
         if (!pic)
-          throw Error("Thiếu ảnh thực đơn cũ. Hãy kiểm tra lại bản sao lưu.");
+          throw Error(
+            "Thiếu ảnh thực đơn hoặc QR. Hãy kiểm tra lại bản sao lưu.",
+          );
         await db
           .prepare("INSERT OR IGNORE INTO photos VALUES(?,?,?)")
           .run(id, pic.mime, pic.bytes);
@@ -130,10 +139,7 @@ export async function download(remote, id, output) {
         dst
           .prepare("INSERT OR REPLACE INTO settings VALUES(?,?)")
           .run(key, value);
-      const menu = JSON.parse(settings.counterMenu);
-      for (const photo of new Set(
-        menu.map((p) => p.photo).filter((v) => typeof v === "string"),
-      )) {
+      for (const photo of photoIds(settings.counterMenu, settings.bank)) {
         const row = await db
           .prepare("SELECT mime,bytes FROM photos WHERE id=?")
           .get(photo);

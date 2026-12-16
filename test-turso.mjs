@@ -33,7 +33,10 @@ test("Chỉ báo quầy sẵn sàng nếu trang và dữ liệu trực tuyến c
   assert.equal(await check({ setup: true, cloud: true }), true);
   await assert.rejects(check({ setup: false }), /dữ liệu/);
   await assert.rejects(check({ error: "Thiếu Turso" }, 503), /Thiếu Turso/);
-  await assert.rejects(checkCounter(host, async () => new Response("Login")), /quyền/);
+  await assert.rejects(
+    checkCounter(host, async () => new Response("Login")),
+    /quyền/,
+  );
 });
 export function simulation() {
   const sql = new DatabaseSync(":memory:");
@@ -159,12 +162,12 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
   const hash = createHash("sha256").update(setupKey).digest("hex");
   process.env.LUMI_SETUP_SHA256 = hash;
   process.env.LUMI_SETUP_HOST = "wrong.example";
-  process.env.LUMI_SETUP_EXPIRES = new Date(Date.now()+60000).toISOString();
+  process.env.LUMI_SETUP_EXPIRES = new Date(Date.now() + 60000).toISOString();
   await a("state", undefined, 503);
   process.env.LUMI_SETUP_HOST = new URL(origin).host;
   process.env.LUMI_SETUP_EXPIRES = new Date(0).toISOString();
   await a("state", undefined, 503);
-  process.env.LUMI_SETUP_EXPIRES = new Date(Date.now()+60000).toISOString();
+  process.env.LUMI_SETUP_EXPIRES = new Date(Date.now() + 60000).toISOString();
   process.env.VERCEL_ENV = "preview";
   await a("state", undefined, 403);
   process.env.VERCEL_ENV = "production";
@@ -172,9 +175,9 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
   await b("pay", {}, 401);
   const admin = { email: "test.lumi@gmail.com", password: "OnlyLocalTest!" };
   await a("login", admin, 403);
-  await a("login", {...admin, setupKey:hash}, 403);
+  await a("login", { ...admin, setupKey: hash }, 403);
   process.env.LUMI_SETUP_KEY = "test-local-setup-secret-123";
-  await a("login", {...admin, setupKey}, 403);
+  await a("login", { ...admin, setupKey }, 403);
   delete process.env.LUMI_SETUP_KEY;
   await a("login", { ...admin, setupKey }, 403, {
     origin: "https://example.org",
@@ -202,6 +205,20 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
   const photo = "photo?id=" + list[0].photo;
   assert.deepEqual(await b(photo), image);
   await device()(photo, undefined, 401);
+  const recipient = {
+    bank: "Lumi Test",
+    owner: "LUMI",
+    account: "001234567",
+    bin: "970422",
+  };
+  const config = await a("bank", {
+    ...recipient,
+    qrImage: "data:image/webp;base64," + image.toString("base64"),
+  });
+  assert.deepEqual((await b("state")).bank, config);
+  const qr = "photo?id=" + config.qrPhoto;
+  assert.deepEqual(await b(qr), image);
+  await device()(qr, undefined, 401);
   const draft = {
     mode: "Tại quán",
     table: "5",
@@ -213,6 +230,18 @@ test("Bản Vercel khóa khởi tạo, chia sẻ dữ liệu hai máy và chốn
   assert.equal((await b("state")).draft.total, 27500);
   await b("draft", { version: 0, draft: null }, 409);
   const pay = { ...draft, version: 1, method: "Tiền mặt", cash: 30000 };
+  const transfer = await b("show", { ...pay, method: "Chuyển khoản" });
+  assert.equal(transfer.bank.qrPhoto, config.qrPhoto);
+  assert.equal(transfer.qr, undefined);
+  assert.equal((await b("show", pay)).bank, undefined);
+  await b("bank", {
+    ...recipient,
+    qrImage:
+      "data:image/png;base64," +
+      readFileSync("public/assets/lumi.png").toString("base64"),
+  });
+  await a(qr, undefined, 404);
+  assert.notEqual((await a("state")).bank.qrPhoto, config.qrPhoto);
   await b("pay", { ...pay, cash: 1 }, 400);
   assert.equal((await a("state")).version, 1);
   await b("pay", pay);
@@ -256,6 +285,16 @@ test("Chuyển quầy cũ, từ chối ghi đè và tải bản sao trực tuy�
     INSERT INTO sales VALUES(15,'LUMI000000000015',1234,'{"total":55000}');
     INSERT INTO settings VALUES('bank','{"account":"0001234"}');
     INSERT INTO settings VALUES('counterDraft','{"version":2,"draft":null}');`);
+  const pic = readFileSync("public/assets/lumi.png");
+  const qrId = "qr-" + createHash("sha256").update(pic).digest("hex");
+  source.db
+    .prepare("INSERT INTO photos VALUES(?,?,?)")
+    .run(qrId, "image/png", pic);
+  source.db
+    .prepare(
+      "UPDATE settings SET value = json_set(value, '$.qrPhoto', ?) WHERE key='bank'",
+    )
+    .run(qrId);
   source.db.close();
   const remote = tursoStore(
     {
@@ -273,6 +312,13 @@ test("Chuyển quầy cũ, từ chối ghi đè và tải bản sao trực tuy�
   const output = join(dir, "download");
   await download(remote, backupId, output);
   const restored = openStore(output);
+  assert.deepEqual(
+    Buffer.from(
+      restored.db.prepare("SELECT bytes FROM photos WHERE id=?").get(qrId)
+        .bytes,
+    ),
+    pic,
+  );
   assert.equal(
     restored.db.prepare("SELECT password FROM users").get().password,
     "test-hash",
